@@ -7,7 +7,9 @@ import { db } from "@/lib/supabase";
 import { magPloeg, magSpeler, vereisGebruiker, type Gebruiker } from "@/lib/jeugd/toegang";
 import {
   evaluatie,
+  evaluatieVanSpeler,
   evaluatieVanToken,
+  gesprekVoor,
   instellingen,
   isOpen,
   ronde as leesRonde,
@@ -22,6 +24,11 @@ import { seizoenNaam } from "@/lib/jeugd/spond";
 import type { Staat } from "./acties";
 
 const DATUM = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Gesprek uit het formulier: standaard enkel op vraag. */
+function gesprekKeuze(form: FormData): Ronde["gesprek"] {
+  return form.get("gesprek") === "iedereen" ? "iedereen" : "op_vraag";
+}
 
 // ---------------------------------------------------------------------------
 // Evaluaties opmaken: de trainer kiest ploeg, vragen en einddatum, en verstuurt.
@@ -57,7 +64,14 @@ export async function rondeMaken(_vorige: Staat, form: FormData): Promise<Staat>
   if (!ploegen.every((p) => magPloeg(ik, p))) return { fout: "Je kunt enkel een evaluatie maken voor je eigen ploegen." };
   const { data, error } = await db()
     .from("jeugd_rondes")
-    .insert({ naam, seizoen: seizoenNaam(), open_tot: tot, ploegen: await inVolgorde(ploegen), aangemaakt_door: ik.naam })
+    .insert({
+      naam,
+      seizoen: seizoenNaam(),
+      open_tot: tot,
+      ploegen: await inVolgorde(ploegen),
+      aangemaakt_door: ik.naam,
+      gesprek: gesprekKeuze(form),
+    })
     .select("id")
     .single();
   if (error) return { fout: `Bewaren mislukt: ${error.message}` };
@@ -130,6 +144,7 @@ export async function rondeAanpassen(_vorige: Staat, form: FormData): Promise<St
   const tot = String(form.get("open_tot") ?? "");
   if (!naam || !DATUM.test(tot)) return { fout: "Vul een naam en een geldige einddatum in." };
   const velden: Record<string, unknown> = { naam, open_tot: tot };
+  if (form.has("gesprek")) velden.gesprek = gesprekKeuze(form);
   const ploegen = form.getAll("ploegen").map(String);
   if (t.r.status === "concept" && ploegen.length) {
     if (!ploegen.every((p) => magPloeg(t.ik, p))) return { fout: "Je kunt enkel je eigen ploegen kiezen." };
@@ -149,6 +164,28 @@ export async function rondeVerwijderen(_vorige: Staat, form: FormData): Promise<
   if (error) return { fout: `Verwijderen mislukt: ${error.message}` };
   revalidatePath("/spelers/evaluaties", "layout");
   redirect("/spelers/evaluaties");
+}
+
+/**
+ * De trainer maakt een gesprek verplicht voor een speler (of niet meer). De
+ * ouders krijgen dan geen keuze, maar lezen dat de trainer een gesprek wil.
+ */
+export async function gesprekVerplichten(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisGebruiker();
+  const r = await leesRonde(String(form.get("ronde") ?? ""));
+  const spelerId = String(form.get("speler") ?? "");
+  if (!r) return { fout: "Evaluatie niet gevonden." };
+  if (r.gesprek === "iedereen") return { fout: "Bij deze evaluatie is er al een gesprek met elke speler." };
+  const tr = await evaluatieVanSpeler(r.id, spelerId, "trainer");
+  if (!tr?.ploeg_id || !magPloeg(ik, tr.ploeg_id)) return { fout: "Geen toegang tot deze speler." };
+  const aan = form.get("aan") === "1";
+  const lijst = new Set(r.gesprek_spelers ?? []);
+  if (aan) lijst.add(spelerId);
+  else lijst.delete(spelerId);
+  const { error } = await db().from("jeugd_rondes").update({ gesprek_spelers: [...lijst] }).eq("id", r.id);
+  if (error) return { fout: `Bewaren mislukt: ${error.message}` };
+  revalidatePath(`/spelers/evaluaties/${r.id}`, "layout");
+  return { ok: aan ? "Gesprek gevraagd." : "De ouders kiezen weer zelf." };
 }
 
 // ---------------------------------------------------------------------------
@@ -195,14 +232,19 @@ export async function besprokenZetten(_vorige: Staat, form: FormData): Promise<S
   if (!e || e.rol !== "trainer" || !e.ploeg_id || !magPloeg(ik, e.ploeg_id)) return { fout: "Geen toegang." };
   const intrekken = form.get("intrekken") === "1";
   const op = String(form.get("besproken_op") ?? "");
-  if (!intrekken && !DATUM.test(op)) return { fout: "Kies de datum van het gesprek." };
+  // Zonder gesprek (enkel op vraag en niemand vroeg erom) mag de datum leeg blijven.
+  const zonderGesprek = form.get("zonder_gesprek") === "1" && !op;
+  if (!intrekken && !zonderGesprek && !DATUM.test(op)) return { fout: "Kies de datum van het gesprek." };
   if (!intrekken && !e.ingediend) return { fout: "Werk de evaluatie eerst af." };
   const { error } = await db()
     .from("jeugd_evaluaties")
     .update(
       intrekken
         ? { vrijgegeven: null }
-        : { besproken_op: op, vrijgegeven: form.get("vrijgeven") === "on" ? new Date().toISOString() : null },
+        : {
+            besproken_op: zonderGesprek ? null : op,
+            vrijgegeven: form.get("vrijgeven") === "on" ? new Date().toISOString() : null,
+          },
     )
     .eq("id", e.id);
   if (error) return { fout: `Bewaren mislukt: ${error.message}` };
@@ -231,6 +273,8 @@ export async function linkBewaren(_vorige: Staat, form: FormData): Promise<Staat
   if (indienen) {
     const mist = ontbrekend(e.rol, e.groep, antwoorden, inst);
     if (mist.length) return { fout: `Nog ${mist.length} ${mist.length === 1 ? "vraag" : "vragen"} open. Die zijn rood aangeduid.` };
+    if (e.rol === "ouders" && gesprekVoor(r, e.speler_id) === "kiezen" && !antwoorden.gesprek)
+      return { fout: "Duid nog aan of je graag een gesprek met de trainer hebt." };
   }
   const door = String(form.get("ingevuld_door") ?? "").trim().slice(0, 80) || null;
   const { error } = await db()

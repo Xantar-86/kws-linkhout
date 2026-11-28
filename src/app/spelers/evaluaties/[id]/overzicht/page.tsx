@@ -52,7 +52,15 @@ export default async function Overzicht({ params }: { params: Promise<{ id: stri
                 {groepen.length > 1 && <span className="ml-2 text-base font-normal normal-case text-inkt-600">{GROEP_NAAM[g]}</span>}
               </summary>
               <div className="mt-4">
-                <EvaluatieFormulier rol={rol} groep={g} inst={inst} start={{}} verborgen={{}} alleenLezen />
+                <EvaluatieFormulier
+                  rol={rol}
+                  groep={g}
+                  inst={inst}
+                  start={{}}
+                  verborgen={{}}
+                  alleenLezen
+                  gesprek={rol === "ouders" && r.gesprek === "op_vraag" ? { modus: "kiezen", voornaam: "je kind" } : undefined}
+                />
               </div>
             </details>
           ))}

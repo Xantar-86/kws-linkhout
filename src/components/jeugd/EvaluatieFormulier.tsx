@@ -108,10 +108,12 @@ export type FormulierProps = {
   naamVeld?: { label: string; start: string };
   ingediend?: string | null;
   knopTekst?: string;
+  /** Enkel ouders: kiezen ze zelf of ze een gesprek willen, of wil de trainer het. */
+  gesprek?: { modus: "kiezen" | "verplicht"; voornaam: string };
 };
 
 export function EvaluatieFormulier(props: FormulierProps) {
-  const { rol, groep, inst, verborgen, alleenLezen, vorigeWerkpunten, naamVeld } = props;
+  const { rol, groep, inst, verborgen, alleenLezen, vorigeWerkpunten, naamVeld, gesprek } = props;
   const leegActie = async () => null;
   const [staat, actie, bezig] = useActionState(props.actie ?? leegActie, null);
   const [a, setA] = useState<Antwoorden>(() => ({
@@ -283,16 +285,18 @@ export function EvaluatieFormulier(props: FormulierProps) {
 
   const opvolging = a.opvolging ?? [];
   const beantwoord = totaalScores - mist.size;
+  const gesprekMist = gesprek?.modus === "kiezen" && !a.gesprek;
 
   return (
     <form
       action={actie}
       onSubmit={(e) => {
         const veld = e.currentTarget.elements.namedItem("indienen");
-        if (veld instanceof HTMLInputElement && veld.value === "1" && mist.size) {
+        if (veld instanceof HTMLInputElement && veld.value === "1" && (mist.size || gesprekMist)) {
           e.preventDefault();
           setToonMist(true);
-          document.getElementById(`v-${[...mist][0]}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+          const eerste = mist.size ? `v-${[...mist][0]}` : "v-gesprek";
+          document.getElementById(eerste)?.scrollIntoView({ behavior: "smooth", block: "center" });
         }
       }}
       className="grid gap-5"
@@ -376,6 +380,67 @@ export function EvaluatieFormulier(props: FormulierProps) {
         </section>
       ))}
 
+      {gesprek?.modus === "verplicht" && (
+        <section id="v-gesprek" className="grid gap-1 rounded-xl border-2 border-inkt-900 bg-white p-4">
+          <h3 className="font-display text-lg font-bold uppercase tracking-wide">Gesprek met de trainer</h3>
+          <p className="text-[15px] text-inkt-800">
+            De trainer wil graag met jullie een gesprek plannen over {gesprek.voornaam}. Je hoeft hier niets aan te duiden: de trainer
+            neemt zelf contact met je op om een moment af te spreken.
+          </p>
+        </section>
+      )}
+
+      {gesprek?.modus === "kiezen" && (
+        <section
+          id="v-gesprek"
+          className={`grid gap-3 rounded-xl border bg-white p-4 shadow-zacht ${toonMist && gesprekMist ? "border-primary-600 ring-1 ring-primary-600" : "border-zand-200"}`}
+        >
+          <div className="grid gap-1">
+            <h3 className="font-display text-lg font-bold uppercase tracking-wide">Gesprek met de trainer</h3>
+            <p className="text-[15px] text-inkt-800">Wil je graag een gesprek met de trainer over {gesprek.voornaam}?</p>
+          </div>
+          <div role="radiogroup" aria-label="Gesprek met de trainer" className="flex flex-wrap gap-2">
+            {(
+              [
+                [true, "Ja, graag een gesprek"],
+                [false, "Nee, niet nodig"],
+              ] as const
+            ).map(([wil, label]) => {
+              const aan = a.gesprek?.wil === wil;
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  role="radio"
+                  aria-checked={aan}
+                  disabled={alleenLezen}
+                  onClick={() => zet((x) => ({ ...x, gesprek: { wil, waarover: wil ? x.gesprek?.waarover : undefined } }))}
+                  className={`rounded-lg border px-4 py-2.5 text-sm font-medium transition ${
+                    aan ? "border-primary-700 bg-primary-700 text-white" : "border-zand-300 bg-white text-inkt-800 hover:border-inkt-600"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          {a.gesprek?.wil && (
+            <label className="grid gap-1 text-[15px] text-inkt-900">
+              Waarover wil je het graag hebben? (niet verplicht)
+              <textarea
+                rows={2}
+                maxLength={1000}
+                disabled={alleenLezen}
+                value={a.gesprek.waarover ?? ""}
+                onChange={(e) => zet((x) => ({ ...x, gesprek: { wil: true, waarover: e.target.value } }))}
+                className={veld}
+              />
+            </label>
+          )}
+          {a.gesprek?.wil && <p className="text-sm text-inkt-600">De trainer neemt contact met je op om een moment af te spreken.</p>}
+        </section>
+      )}
+
       {naamVeld && (
         <label className="grid gap-1 text-sm font-medium text-inkt-800">
           {naamVeld.label}
@@ -391,6 +456,9 @@ export function EvaluatieFormulier(props: FormulierProps) {
             <p className="text-sm text-primary-800">
               Nog {mist.size} {mist.size === 1 ? "score" : "scores"} open, rood aangeduid.
             </p>
+          )}
+          {toonMist && mist.size === 0 && gesprekMist && (
+            <p className="text-sm text-primary-800">Duid nog aan of je graag een gesprek met de trainer hebt.</p>
           )}
           <div className="flex flex-wrap items-center gap-2">
             <span className="w-full text-sm tabular-nums text-inkt-600 sm:mr-auto sm:w-auto">

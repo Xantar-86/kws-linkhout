@@ -4,16 +4,17 @@ import { magPloeg } from "@/lib/jeugd/toegang";
 import { aanwezigheid, leeftijd, periodes, siteFoto, speler as leesSpeler } from "@/lib/jeugd/gegevens";
 import {
   evaluatiesVanRonde,
+  gesprekVoor,
   instellingen,
   vandaag,
   vorigeWerkpunten,
   zorgVoorEvaluaties,
 } from "@/lib/jeugd/evaluatie";
 import { EvaluatieFormulier } from "@/components/jeugd/EvaluatieFormulier";
-import { Besproken } from "@/components/jeugd/Formulieren";
+import { Besproken, GesprekVerplicht } from "@/components/jeugd/Formulieren";
 import { Verslag } from "@/components/jeugd/Verslag";
 import { GROEP_NAAM } from "@/lib/jeugd/vragen";
-import { besprokenZetten, trainerBewaren } from "../../../../evaluatie-acties";
+import { besprokenZetten, gesprekVerplichten, trainerBewaren } from "../../../../evaluatie-acties";
 import { Balk, Kaart, Portret, tijdstip } from "../../../../Onderdelen";
 import { rondeVoorPagina } from "../../gedeeld";
 
@@ -55,6 +56,10 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
   const naam = `${s.voornaam} ${s.achternaam}`;
   const a = aanw.get(spelerId);
   const coordinatorZicht = ik.rol !== "trainer";
+  const modus = gesprekVoor(r, spelerId);
+  const oudersGesprek = ou?.ingediend ? ou.antwoorden?.gesprek : undefined;
+  const gesprekNodig = modus !== "kiezen" || Boolean(oudersGesprek?.wil);
+  const gesprekOpen = modus === "kiezen" && !oudersGesprek;
 
   return (
     <div className="grid gap-6">
@@ -101,19 +106,46 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
             ingediend={tr.ingediend}
             knopTekst="Afwerken"
           />
-          {tr.ingediend && (
-            <Kaart titel="Gesprek met de speler">
-              <p className="text-sm text-inkt-700">
-                Bespreek de evaluatie met {s.voornaam}. Daarna kun je het verslag zichtbaar maken: speler en ouders zien het dan via
-                hun eigen link.
-              </p>
-              <Besproken
-                actie={besprokenZetten}
-                id={tr.id}
-                besprokenOp={tr.besproken_op}
-                vrijgegeven={Boolean(tr.vrijgegeven)}
-                vandaag={vandaag()}
-              />
+          {(tr.ingediend || modus !== "iedereen") && (
+            <Kaart titel={gesprekNodig || gesprekOpen ? "Gesprek" : "Verslag delen"}>
+              {modus !== "iedereen" && (
+                <div className="grid gap-2 rounded-lg bg-zand-50 p-3 text-sm text-inkt-800">
+                  {modus === "verplicht" ? (
+                    <p>Jij wil een gesprek over {s.voornaam}. De ouders lezen in hun vragenlijst dat je contact opneemt.</p>
+                  ) : oudersGesprek?.wil ? (
+                    <p>
+                      <strong>De ouders willen graag een gesprek.</strong>
+                      {oudersGesprek.waarover && <> Waarover: “{oudersGesprek.waarover}”</>}
+                    </p>
+                  ) : oudersGesprek ? (
+                    <p>De ouders hebben geen gesprek nodig.</p>
+                  ) : ou?.ingediend ? (
+                    <p>De ouders hebben niet aangeduid of ze een gesprek willen.</p>
+                  ) : (
+                    <p>De ouders hebben hun vragen nog niet ingevuld, dus ook nog niet aangeduid of ze een gesprek willen.</p>
+                  )}
+                  <GesprekVerplicht actie={gesprekVerplichten} ronde={id} speler={spelerId} aan={modus === "verplicht"} />
+                </div>
+              )}
+              {tr.ingediend && (
+                <>
+                  <p className="text-sm text-inkt-700">
+                    {gesprekNodig
+                      ? `Bespreek de evaluatie met ${s.voornaam} en de ouders. Daarna kun je het verslag zichtbaar maken: speler en ouders zien het dan via hun eigen link.`
+                      : gesprekOpen
+                        ? "Je kan het verslag al zichtbaar maken voor speler en ouders, of eerst wachten op het antwoord van de ouders."
+                        : "Er is geen gesprek nodig. Je kan het verslag meteen zichtbaar maken: speler en ouders zien het dan via hun eigen link."}
+                  </p>
+                  <Besproken
+                    actie={besprokenZetten}
+                    id={tr.id}
+                    besprokenOp={tr.besproken_op}
+                    vrijgegeven={Boolean(tr.vrijgegeven)}
+                    vandaag={vandaag()}
+                    zonderGesprek={!gesprekNodig}
+                  />
+                </>
+              )}
             </Kaart>
           )}
         </div>

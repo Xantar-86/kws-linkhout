@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/supabase";
-import { evaluatieVanToken, evaluatieVanSpeler, instellingen, isOpen, ronde as leesRonde } from "@/lib/jeugd/evaluatie";
+import { evaluatieVanToken, evaluatieVanSpeler, gesprekVoor, instellingen, isOpen, ronde as leesRonde } from "@/lib/jeugd/evaluatie";
 import { EvaluatieFormulier } from "@/components/jeugd/EvaluatieFormulier";
 import { Verslag } from "@/components/jeugd/Verslag";
 import { linkBewaren } from "@/app/spelers/evaluatie-acties";
@@ -38,6 +38,7 @@ export default async function EvaluatieViaLink({ params }: { params: Promise<{ t
   const verslag = tr?.vrijgegeven && tr.ingediend ? tr : null;
   const ouders = e.rol === "ouders";
   const jong = e.groep !== "oud";
+  const modus = gesprekVoor(r, e.speler_id);
 
   return (
     <div className="min-h-screen bg-zand-50 text-inkt-900">
@@ -68,8 +69,11 @@ export default async function EvaluatieViaLink({ params }: { params: Promise<{ t
             </p>
           ) : (
             <p className="text-inkt-700">
-              Kijk eerlijk naar jezelf: 1 is helemaal niet, 5 is helemaal. Je trainer vult hetzelfde in, en daarna bespreken jullie het
-              samen. Er zijn geen foute antwoorden.
+              Kijk eerlijk naar jezelf: 1 is helemaal niet, 5 is helemaal.{" "}
+              {modus === "kiezen"
+                ? "Je trainer vult hetzelfde in en legt het naast jouw antwoorden."
+                : "Je trainer vult hetzelfde in, en daarna bespreken jullie het samen."}{" "}
+              Er zijn geen foute antwoorden.
             </p>
           )}
           {open && <p className="text-sm text-inkt-600">Invullen kan tot en met {datum(r.open_tot)}. Tussentijds bewaren mag, dezelfde link brengt je later terug.</p>}
@@ -99,6 +103,7 @@ export default async function EvaluatieViaLink({ params }: { params: Promise<{ t
             ingediend={e.ingediend}
             naamVeld={ouders ? { label: "Ingevuld door (je naam, niet verplicht)", start: e.ingevuld_door ?? "" } : undefined}
             knopTekst="Versturen"
+            gesprek={ouders && modus !== "iedereen" ? { modus, voornaam: s.voornaam } : undefined}
           />
         ) : (
           <section className="grid gap-2 rounded-xl border border-zand-200 bg-white p-5">

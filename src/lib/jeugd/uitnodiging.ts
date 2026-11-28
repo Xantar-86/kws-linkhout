@@ -17,6 +17,8 @@ export type Uitnodiging = {
   basis: string;
   /** Het ouderveld dat enkel de jeugdcoördinator ziet, zit in deze ronde. */
   vertrouwelijk: boolean;
+  /** iedereen: gesprek met elke speler; kiezen: de ouders duiden aan; verplicht: de trainer wil een gesprek. */
+  gesprek: "iedereen" | "kiezen" | "verplicht";
 };
 
 const ROOD = "#b91c1c";
@@ -37,6 +39,7 @@ function aanSpeler(u: Uitnodiging) {
 function inhoud(u: Uitnodiging, aan: string) {
   const v = u.voornaam;
   const groet = aan ? `Dag ${aan},` : "Dag,";
+  const g = u.gesprek;
   if (aanSpeler(u)) {
     return {
       onderwerp: `Jouw evaluatie bij KWS Linkhout (${u.ploeg})`,
@@ -51,9 +54,14 @@ function inhoud(u: Uitnodiging, aan: string) {
         "Klik op de knop. Aanmelden is niet nodig.",
         "Beantwoord de vragen. Neem je tijd: het duurt een paar minuten.",
         "Niet in één keer klaar? Klik op Tussentijds bewaren en ga later verder via dezelfde link.",
-        "Klik op Indienen als alles ingevuld is. Tot de einddatum kan je nog aanpassen.",
+        "Klik op Versturen als alles ingevuld is. Tot de einddatum kan je nog aanpassen.",
       ],
-      daarna: `Ik leg jouw antwoorden naast die van mij en we bespreken ze samen. Daarna vind je het verslag en je werkpunten bovenaan dezelfde link terug.`,
+      daarna:
+        g === "iedereen"
+          ? `Ik leg jouw antwoorden naast die van mij en we bespreken ze samen. Daarna vind je het verslag en je werkpunten bovenaan dezelfde link terug.`
+          : g === "verplicht"
+            ? `Ik leg jouw antwoorden naast die van mij en ik wil ze graag samen met jou en je ouders bespreken. Ik neem daarvoor zelf contact op. Daarna vind je het verslag en je werkpunten bovenaan dezelfde link terug.`
+            : `Ik leg jouw antwoorden naast die van mij. Daarna vind je het verslag en je werkpunten bovenaan dezelfde link terug. Wil je er graag over praten? Spreek me gerust aan.`,
       persoonlijk: "Deze link is enkel voor jou: stuur hem niet door.",
       vraag: "Vragen? Antwoord gewoon op deze mail of spreek me aan op training.",
     };
@@ -77,9 +85,14 @@ function inhoud(u: Uitnodiging, aan: string) {
           ? `Bij de meeste vragen kiest ${v} een gezichtje. Lees de vragen voor waar nodig.`
           : "Beantwoord de vragen. Het duurt een paar minuten.",
         "Niet in één keer klaar? Klik op Tussentijds bewaren en ga later verder via dezelfde link.",
-        "Klik op Indienen als alles ingevuld is. Tot de einddatum kan je nog aanpassen.",
+        "Klik op Versturen als alles ingevuld is. Tot de einddatum kan je nog aanpassen.",
       ],
-      daarna: `Ik leg de antwoorden naast mijn eigen evaluatie en bespreek ze met ${v}. Daarna staat het verslag bovenaan dezelfde link.`,
+      daarna:
+        g === "iedereen"
+          ? `Ik leg de antwoorden naast mijn eigen evaluatie en bespreek ze met ${v}. Daarna staat het verslag bovenaan dezelfde link.`
+          : g === "verplicht"
+            ? `Ik leg de antwoorden naast mijn eigen evaluatie en plan graag een gesprek met jullie. Ik neem daarvoor zelf contact op. Daarna staat het verslag bovenaan dezelfde link.`
+            : `Ik leg de antwoorden naast mijn eigen evaluatie. Daarna staat het verslag bovenaan dezelfde link.`,
       persoonlijk: `Deze link is enkel voor ${v}: stuur hem niet door. De vragen voor de ouders krijg je met een aparte link.`,
       vraag: "Vragen? Antwoord gewoon op deze mail of spreek me aan op training.",
     };
@@ -96,11 +109,16 @@ function inhoud(u: Uitnodiging, aan: string) {
     stappen: [
       "Klik op de knop. Aanmelden is niet nodig.",
       "Beantwoord de vragen. Het duurt een vijftal minuten.",
+      ...(g === "kiezen" ? ["Duid onderaan aan of je graag een gesprek met mij hebt."] : []),
       "Niet in één keer klaar? Klik op Tussentijds bewaren en ga later verder via dezelfde link.",
-      "Klik op Indienen als alles ingevuld is. Tot de einddatum kan je nog aanpassen.",
+      "Klik op Versturen als alles ingevuld is. Tot de einddatum kan je nog aanpassen.",
     ],
     daarna:
-      `Ik neem je antwoorden mee in het gesprek met ${v}. Daarna staat het verslag bovenaan dezelfde link.` +
+      (g === "iedereen"
+        ? `Ik neem je antwoorden mee in het gesprek met ${v}. Daarna staat het verslag bovenaan dezelfde link.`
+        : g === "verplicht"
+          ? `Ik wil graag een gesprek met jullie plannen over ${v} en neem daarvoor zelf contact op. Je antwoorden neem ik mee in dat gesprek. Daarna staat het verslag bovenaan dezelfde link.`
+          : `Ik neem je antwoorden mee in mijn evaluatie van ${v}. Wil je graag een gesprek? Dat duid je onderaan de vragenlijst aan, dan neem ik contact op. Daarna staat het verslag bovenaan dezelfde link.`) +
       (u.vertrouwelijk ? " Eén vak is enkel voor de jeugdcoördinator: wat je daar schrijft, krijg ik als trainer niet te zien." : ""),
     persoonlijk: `Deze link hoort bij ${v}: stuur hem niet door.`,
     vraag: "Vragen? Antwoord gewoon op deze mail of spreek me aan aan het veld.",

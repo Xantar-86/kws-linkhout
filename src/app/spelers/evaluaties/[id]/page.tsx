@@ -2,12 +2,12 @@ import Link from "next/link";
 import { db } from "@/lib/supabase";
 import { magPloeg } from "@/lib/jeugd/toegang";
 import { siteFoto, type Speler } from "@/lib/jeugd/gegevens";
-import { evaluatiesVanRonde, instellingen, isOpen, status, vandaag, zorgVoorEvaluaties, type Evaluatie } from "@/lib/jeugd/evaluatie";
+import { evaluatiesVanRonde, gesprekVoor, instellingen, isOpen, status, vandaag, zorgVoorEvaluaties, type Evaluatie } from "@/lib/jeugd/evaluatie";
 import { groepVanPloeg, zichtbaar as vragenVoor, type Groep } from "@/lib/jeugd/vragen";
 import type { Uitnodiging } from "@/lib/jeugd/uitnodiging";
 import { basisUrl } from "@/lib/jeugd/url";
-import { KopieerAlles, LinkKnoppen, MailVoorbeeld, RondeAanpassen, VerwijderRonde } from "@/components/jeugd/Formulieren";
-import { rondeAanpassen, rondeVerwijderen } from "../../evaluatie-acties";
+import { GesprekVerplicht, KopieerAlles, LinkKnoppen, MailVoorbeeld, RondeAanpassen, VerwijderRonde } from "@/components/jeugd/Formulieren";
+import { gesprekVerplichten, rondeAanpassen, rondeVerwijderen } from "../../evaluatie-acties";
 import { Kaart, Portret, datumLang } from "../../Onderdelen";
 import { Stappen, rondeVoorPagina } from "./gedeeld";
 
@@ -38,7 +38,7 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
           {beheer && <VerwijderRonde actie={rondeVerwijderen} id={id} metAntwoorden={false} />}
         </div>
         <Kaart titel="Ploeg en datum">
-          <RondeAanpassen actie={rondeAanpassen} id={id} naam={r.naam} tot={r.open_tot} ploegen={keuzePloegen} gekozen={r.ploegen} concept />
+          <RondeAanpassen actie={rondeAanpassen} id={id} naam={r.naam} tot={r.open_tot} ploegen={keuzePloegen} gekozen={r.ploegen} gesprek={r.gesprek} concept />
         </Kaart>
         <div className="flex flex-wrap gap-3">
           <Link href={`/spelers/evaluaties/${id}/vragen`} className="rounded-lg bg-primary-700 px-4 py-2.5 text-sm font-semibold text-white">
@@ -78,6 +78,7 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
           <p className="text-sm text-inkt-700">
             {open ? <>Open tot en met {tot}</> : r.open_tot < vandaag() ? <>Afgesloten op {tot}</> : <>Verstuurd</>}
             {r.aangemaakt_door && <> · opgemaakt door {r.aangemaakt_door}</>}
+            {r.gesprek === "iedereen" ? <> · gesprek met elke speler</> : <> · gesprek enkel op vraag</>}
           </p>
         </div>
         {beheer && <VerwijderRonde actie={rondeVerwijderen} id={id} metAntwoorden={heeftAntwoorden} />}
@@ -90,6 +91,9 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
           .filter((x): x is { s: Speler; v: Partial<Record<Evaluatie["rol"], Evaluatie>> } => Boolean(x.s))
           .sort((a, b) => `${a.s.voornaam} ${a.s.achternaam}`.localeCompare(`${b.s.voornaam} ${b.s.achternaam}`, "nl"));
         const klaar = (rol: Evaluatie["rol"]) => rijen.filter((x) => x.v[rol]?.ingediend).length;
+        const opVraag = r.gesprek === "op_vraag";
+        const oudersWillen = (v: Partial<Record<Evaluatie["rol"], Evaluatie>>) => Boolean(v.ouders?.ingediend && v.ouders.antwoorden?.gesprek?.wil);
+        const gesprekken = rijen.filter(({ s, v }) => gesprekVoor(r, s.id) === "verplicht" || oudersWillen(v)).length;
         const lijst = rijen
           .map(({ s, v }) =>
             [
@@ -103,7 +107,7 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
           .join("\n\n");
         const ploegNaam = kort.get(ploegId) ?? "Ploeg";
         const ploegGroep = groepVanPloeg(kort.get(ploegId));
-        const uitnodiging = (rol: Uitnodiging["rol"], voornaam: string, token: string, groep: Groep): Uitnodiging => ({
+        const uitnodiging = (rol: Uitnodiging["rol"], spelerId: string, voornaam: string, token: string, groep: Groep): Uitnodiging => ({
           rol,
           groep,
           voornaam,
@@ -114,15 +118,16 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
           link: `${basis}/evaluatie/${token}`,
           basis,
           vertrouwelijk: vertrouwelijk(groep),
+          gesprek: gesprekVoor(r, spelerId),
         });
         const eerste = rijen[0];
         const voorbeelden = eerste
           ? [
               {
                 label: ploegGroep === "oud" ? "Mail aan de speler" : "Mail voor de speler",
-                u: uitnodiging("speler", eerste.s.voornaam, eerste.v.speler?.token ?? "voorbeeld", ploegGroep),
+                u: uitnodiging("speler", eerste.s.id, eerste.s.voornaam, eerste.v.speler?.token ?? "voorbeeld", ploegGroep),
               },
-              { label: "Mail aan de ouders", u: uitnodiging("ouders", eerste.s.voornaam, eerste.v.ouders?.token ?? "voorbeeld", ploegGroep) },
+              { label: "Mail aan de ouders", u: uitnodiging("ouders", eerste.s.id, eerste.s.voornaam, eerste.v.ouders?.token ?? "voorbeeld", ploegGroep) },
             ]
           : [];
 
@@ -133,6 +138,7 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
             rechts={
               <span className="text-sm tabular-nums text-inkt-600">
                 trainer {klaar("trainer")}/{rijen.length} · speler {klaar("speler")}/{rijen.length} · ouders {klaar("ouders")}/{rijen.length}
+                {opVraag && <> · {gesprekken} {gesprekken === 1 ? "gesprek" : "gesprekken"}</>}
               </span>
             }
           >
@@ -160,7 +166,9 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
                       <span className="text-xs text-inkt-600">Trainer</span>
                       <span className="flex flex-wrap items-center gap-2">
                         <Chip s={status(v.trainer)} />
-                        {v.trainer?.vrijgegeven && <span className="rounded-md bg-inkt-900 px-2 py-0.5 text-xs text-white">Besproken</span>}
+                        {v.trainer?.vrijgegeven && (
+                          <span className="rounded-md bg-inkt-900 px-2 py-0.5 text-xs text-white">{v.trainer.besproken_op ? "Besproken" : "Verslag gedeeld"}</span>
+                        )}
                         <Link
                           href={`/spelers/evaluaties/${id}/speler/${s.id}`}
                           className="rounded-md bg-primary-700 px-2 py-1 text-xs font-semibold text-white hover:bg-primary-800"
@@ -168,6 +176,9 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
                           {status(v.trainer) === "leeg" ? "Invullen" : "Openen"}
                         </Link>
                       </span>
+                      {opVraag && (
+                        <GesprekVerplicht actie={gesprekVerplichten} ronde={id} speler={s.id} aan={gesprekVoor(r, s.id) === "verplicht"} />
+                      )}
                     </div>
                     <div className="grid gap-1">
                       <span className="flex items-center gap-2 text-xs text-inkt-600">
@@ -182,20 +193,29 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
                               : `Dag, hier is de evaluatie die ${s.voornaam} zelf invult, gerust samen met jou. Graag tegen ${tot}:`
                           }
                           ontvangers={spelerOntvangers}
-                          uitnodiging={uitnodiging("speler", s.voornaam, v.speler.token, groep)}
+                          uitnodiging={uitnodiging("speler", s.id, s.voornaam, v.speler.token, groep)}
                         />
                       )}
                     </div>
                     <div className="grid gap-1">
                       <span className="flex items-center gap-2 text-xs text-inkt-600">
                         Ouders <Chip s={status(v.ouders)} />
+                        {opVraag && v.ouders?.ingediend && v.ouders.antwoorden?.gesprek && (
+                          <span
+                            className={`rounded-md px-2 py-0.5 text-xs font-medium ${
+                              v.ouders.antwoorden.gesprek.wil ? "bg-amber-100 text-amber-900" : "bg-zand-100 text-inkt-700"
+                            }`}
+                          >
+                            {v.ouders.antwoorden.gesprek.wil ? "Willen gesprek" : "Geen gesprek nodig"}
+                          </span>
+                        )}
                       </span>
                       {open && v.ouders?.token && (
                         <LinkKnoppen
                           link={`${basis}/evaluatie/${v.ouders.token}`}
                           bericht={`Dag, hier zijn de vragen voor de ouders bij de evaluatie van ${s.voornaam} bij KWS Linkhout. Graag invullen tegen ${tot}:`}
                           ontvangers={ouders}
-                          uitnodiging={uitnodiging("ouders", s.voornaam, v.ouders.token, groep)}
+                          uitnodiging={uitnodiging("ouders", s.id, s.voornaam, v.ouders.token, groep)}
                         />
                       )}
                       {open && !s.ouders.length && <span className="text-xs text-inkt-600">Geen ouders in Spond: kopieer de link.</span>}
@@ -217,6 +237,7 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
             tot={r.open_tot}
             ploegen={keuzePloegen}
             gekozen={r.ploegen}
+            gesprek={r.gesprek}
             concept={false}
           />
         </Kaart>

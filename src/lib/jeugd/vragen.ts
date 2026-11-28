@@ -457,6 +457,8 @@ export type Antwoorden = {
   werkpunten?: string[];
   opvolging?: Opvolging[];
   opmerkingen?: Record<string, string>;
+  /** Enkel ouders: willen ze een gesprek met de trainer, en waarover. */
+  gesprek?: { wil: boolean; waarover?: string };
 };
 
 /** Een vraag die de trainer zelf toevoegt aan zijn evaluatie. */
@@ -530,6 +532,13 @@ export function schoonmaken(rol: EvalRol, groep: Groep, ruw: unknown, inst?: Ins
   const tekst = (x: unknown, max = 2000) => (typeof x === "string" ? x.trim().slice(0, max) : "");
   const uit: Antwoorden = {};
   if (keeper) uit.keeper = true;
+  if (rol === "ouders" && r.gesprek && typeof r.gesprek === "object") {
+    const g = r.gesprek as { wil?: unknown; waarover?: unknown };
+    if (typeof g.wil === "boolean") {
+      const waarover = g.wil ? tekst(g.waarover, 1000) : "";
+      uit.gesprek = waarover ? { wil: g.wil, waarover } : { wil: g.wil };
+    }
+  }
 
   const { schaal: s } = schaal(rol, groep);
   const toegelaten = new Set(s.map((x) => x.waarde));

@@ -17,7 +17,19 @@ export type Ronde = {
   keuze: Partial<Record<EvalRol, string[]>> | null;
   eigen: EigenVraag[];
   verstuurd: string | null;
+  /** op_vraag: de ouders kiezen zelf of ze een gesprek willen; iedereen: gesprek met elke speler. */
+  gesprek: "op_vraag" | "iedereen";
+  /** Spelers waarvoor de trainer een gesprek verplicht maakt. */
+  gesprek_spelers: string[];
 };
+
+export type GesprekModus = "iedereen" | "kiezen" | "verplicht";
+
+/** Hoe het gesprek voor deze speler loopt: met iedereen, de ouders kiezen, of de trainer wil het. */
+export function gesprekVoor(r: Pick<Ronde, "gesprek" | "gesprek_spelers">, spelerId: string): GesprekModus {
+  if (r.gesprek === "iedereen") return "iedereen";
+  return (r.gesprek_spelers ?? []).includes(spelerId) ? "verplicht" : "kiezen";
+}
 
 export function instellingen(r: Pick<Ronde, "keuze" | "eigen">): Instellingen {
   return { keuze: r.keuze, eigen: r.eigen ?? [] };
@@ -39,7 +51,7 @@ export type Evaluatie = {
   bijgewerkt: string;
 };
 
-const RONDE_VELDEN = "id, naam, seizoen, open_van, open_tot, ploegen, aangemaakt_door, aangemaakt, status, keuze, eigen, verstuurd";
+const RONDE_VELDEN = "id, naam, seizoen, open_van, open_tot, ploegen, aangemaakt_door, aangemaakt, status, keuze, eigen, verstuurd, gesprek, gesprek_spelers";
 const EVAL_VELDEN =
   "id, ronde_id, speler_id, rol, ploeg_id, groep, token, antwoorden, ingevuld_door, ingediend, besproken_op, vrijgegeven, bijgewerkt";
 

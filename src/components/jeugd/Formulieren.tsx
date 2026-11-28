@@ -21,6 +21,33 @@ export function Melding({ staat }: { staat: Staat }) {
 
 type PloegKeuze = { id: string; kort: string };
 
+/** Gesprek bij deze evaluatie: enkel op vraag (standaard) of met elke speler. */
+function GesprekKeuze({ gekozen = "op_vraag" }: { gekozen?: "op_vraag" | "iedereen" }) {
+  const opties = [
+    ["op_vraag", "Enkel op vraag", "De ouders duiden aan of ze een gesprek willen. Je kan het per speler verplicht maken."],
+    ["iedereen", "Met elke speler", "Je bespreekt de evaluatie met elke speler, zoals op het einde van het seizoen."],
+  ] as const;
+  return (
+    <fieldset className="grid gap-1.5">
+      <legend className="text-sm font-medium text-inkt-800">Gesprek</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {opties.map(([waarde, titel, uitleg]) => (
+          <label
+            key={waarde}
+            className="flex cursor-pointer items-start gap-2 rounded-lg border border-zand-300 bg-white p-3 text-sm has-[:checked]:border-primary-700 has-[:checked]:bg-primary-50"
+          >
+            <input type="radio" name="gesprek" value={waarde} defaultChecked={gekozen === waarde} className="mt-0.5 accent-primary-700" />
+            <span className="grid gap-0.5">
+              <span className="font-medium text-inkt-900">{titel}</span>
+              <span className="text-inkt-700">{uitleg}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 function PloegKeuzes({ ploegen, gekozen = [] }: { ploegen: PloegKeuze[]; gekozen?: string[] }) {
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -53,6 +80,7 @@ export function NieuweRonde({ actie, ploegen, voorstelNaam, voorstelTot }: { act
         In te vullen tot en met
         <input name="open_tot" type="date" defaultValue={voorstelTot} required className={veld} />
       </label>
+      <GesprekKeuze />
       <Melding staat={staat} />
       <div>
         <button className={knop} disabled={bezig}>{bezig ? "Even geduld..." : "Verder: vragen kiezen"}</button>
@@ -69,6 +97,7 @@ export function RondeAanpassen({
   ploegen,
   gekozen,
   concept,
+  gesprek,
 }: {
   actie: Actie;
   id: string;
@@ -77,6 +106,7 @@ export function RondeAanpassen({
   ploegen: PloegKeuze[];
   gekozen: string[];
   concept: boolean;
+  gesprek: "op_vraag" | "iedereen";
 }) {
   const [staat, verstuur, bezig] = useActionState(actie, null);
   return (
@@ -98,6 +128,7 @@ export function RondeAanpassen({
           <PloegKeuzes ploegen={ploegen} gekozen={gekozen} />
         </fieldset>
       )}
+      <GesprekKeuze gekozen={gesprek} />
       <Melding staat={staat} />
       <div>
         <button className={knopLicht} disabled={bezig}>{bezig ? "Bewaren..." : "Bewaar"}</button>
@@ -170,21 +201,25 @@ export function Besproken({
   besprokenOp,
   vrijgegeven,
   vandaag,
+  zonderGesprek = false,
 }: {
   actie: Actie;
   id: string;
   besprokenOp: string | null;
   vrijgegeven: boolean;
   vandaag: string;
+  /** Geen gesprek nodig: de datum mag leeg blijven. */
+  zonderGesprek?: boolean;
 }) {
   const [staat, verstuur, bezig] = useActionState(actie, null);
   return (
     <div className="grid gap-3">
       <form action={verstuur} className="flex flex-wrap items-end gap-3">
         <input type="hidden" name="id" value={id} />
+        {zonderGesprek && <input type="hidden" name="zonder_gesprek" value="1" />}
         <label className="grid gap-1 text-sm font-medium text-inkt-800">
-          Besproken met de speler op
-          <input name="besproken_op" type="date" defaultValue={besprokenOp ?? vandaag} className={veld} />
+          {zonderGesprek ? "Toch besproken? Datum (niet verplicht)" : "Besproken met de speler op"}
+          <input name="besproken_op" type="date" defaultValue={besprokenOp ?? (zonderGesprek ? "" : vandaag)} className={veld} />
         </label>
         <label className="flex items-center gap-2 pb-3 text-sm text-inkt-800">
           <input type="checkbox" name="vrijgeven" defaultChecked={vrijgegeven || !besprokenOp} className="accent-primary-700" />
@@ -201,6 +236,31 @@ export function Besproken({
       )}
       <Melding staat={staat} />
     </div>
+  );
+}
+
+/**
+ * De trainer maakt een gesprek verplicht voor een speler, of laat de ouders
+ * weer zelf kiezen.
+ */
+export function GesprekVerplicht({ actie, ronde, speler, aan }: { actie: Actie; ronde: string; speler: string; aan: boolean }) {
+  const [staat, verstuur, bezig] = useActionState(actie, null);
+  return (
+    <form action={verstuur} className="grid gap-1">
+      <input type="hidden" name="ronde" value={ronde} />
+      <input type="hidden" name="speler" value={speler} />
+      <input type="hidden" name="aan" value={aan ? "0" : "1"} />
+      <button
+        disabled={bezig}
+        title={aan ? "De ouders krijgen geen keuze: jij wil een gesprek. Klik om de ouders weer zelf te laten kiezen." : "Maak een gesprek verplicht voor deze speler."}
+        className={`w-fit rounded-md border px-2 py-1 text-xs font-medium disabled:opacity-60 ${
+          aan ? "border-inkt-900 bg-inkt-900 text-white" : "border-zand-300 bg-white text-inkt-800 hover:border-inkt-600"
+        }`}
+      >
+        {aan ? "Gesprek verplicht ✓" : "Gesprek verplichten"}
+      </button>
+      {staat?.fout && <span className="text-xs text-primary-800">{staat.fout}</span>}
+    </form>
   );
 }
 
