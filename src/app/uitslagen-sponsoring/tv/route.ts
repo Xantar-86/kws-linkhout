@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { teams } from "@/lib/teams";
 import { rbfaTeamId } from "@/lib/rbfa";
 import { SPONSORS } from "@/lib/sponsors";
@@ -34,6 +35,12 @@ import { SPONSORS } from "@/lib/sponsors";
  *   ?affiche=20            seconden voor elke affiche (standaard de tijd in AFFICHES, 0 = geen affiches)
  *   ?foto=8                seconden voor de ploegfoto vóór elke ploeg (standaard 8, 0 = geen foto's)
  *   ?live=1                herlaadt vanzelf zodra de pagina verandert (handig bij aanpassen)
+ *
+ * Zonder ?live=1 kijkt de pagina om de 5 minuten of er een nieuwe versie
+ * online staat (window.__VERSIE, een vingerafdruk van de pagina zelf) en
+ * herlaadt dan bij de volgende dia. Zo pikt de tv in de kantine een wijziging
+ * vanzelf op, zonder de speler te herstarten.
+ *   ?versiecheck=300       seconden tussen twee keer kijken (standaard 300, om te testen)
  *   ?dia=2&vast=1          begint bij de derde dia en blijft daar staan
  */
 
@@ -73,6 +80,18 @@ const PLOEGEN = teams
     foto: ploegfoto(t.image),
   }))
   .filter((p) => p.id);
+
+/**
+ * Jeugdploegen met een foto, één per leeftijd: U9 A en U9 B delen dezelfde
+ * foto en heten hier gewoon "U9". De pagina toont enkel die zonder
+ * klassement; de andere krijgen hun foto al vóór hun uitslag.
+ */
+const JEUGD: { naam: string; foto: string }[] = [];
+for (const t of teams) {
+  const foto = ploegfoto(t.image);
+  if (!foto || !/^(women )?u\d+/i.test(t.name) || JEUGD.some((j) => j.foto === foto)) continue;
+  JEUGD.push({ naam: t.name.replace(/\s+[A-Z]$/, ""), foto });
+}
 
 const STIJL = `
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -182,6 +201,7 @@ const SCRIPT = `
   var PLOEGEN_PER_SPONSOR = 4;
   var PLOEGEN_PER_AFFICHE = 2;
   var AFFICHES = window.__AFFICHES || [];
+  var JEUGD = window.__JEUGD || [];
   var RIJEN_ZICHTBAAR = 8;
   var VORM_AANTAL = 5;
   var VERVERS_MS = 30 * 60000;
@@ -214,6 +234,20 @@ const SCRIPT = `
   var TIJD_FOTO = param('foto') !== null && isFinite(fotoParam) && fotoParam >= 0 ? fotoParam * 1000 : 8000;
   var VAST = param('vast') === '1';
   var STARTDIA = Number(param('dia')) || 0;
+
+  // Nieuwe versie online? Dan herladen bij de volgende dia (zie toon()).
+  var VERSIE = window.__VERSIE;
+  var nieuweVersie = false;
+  if (param('live') !== '1' && !VAST && VERSIE) {
+    setInterval(function () {
+      fetch(location.pathname + '?versie=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+        return r.ok ? r.text() : '';
+      }).then(function (t) {
+        var m = /window\\.__VERSIE = "([^"]+)"/.exec(t);
+        if (m && m[1] !== VERSIE) nieuweVersie = true;
+      }).catch(function () {});
+    }, seconden('versiecheck', 300) * 1000);
+  }
 
   // Proefhulp: herlaad zodra de pagina op de server verandert.
   if (param('live') === '1') {
@@ -442,12 +476,25 @@ const SCRIPT = `
     if (verbruik) afficheTeller++;
     return { affiche: a };
   }
+  // Jeugdfoto's zonder klassement, ook om beurten en doorlopend.
+  var jeugdTeller = 0, jeugdZonder = [];
+  function welkeJeugd(dia, verbruik) {
+    if (!dia || !dia.jeugdBeurt || !jeugdZonder.length) return dia;
+    var j = jeugdZonder[jeugdTeller % jeugdZonder.length];
+    if (verbruik) jeugdTeller++;
+    return { fotoVan: j };
+  }
 
   function maakDias() {
     dias = [];
+    jeugdZonder = JEUGD.filter(function (j) {
+      return !(ploegen || []).some(function (p) { return p.foto === j.foto; });
+    });
     (ploegen || []).forEach(function (p, i) {
       if (p.foto && TIJD_FOTO > 0) dias.push({ fotoVan: p });
       dias.push(p);
+      // Om de 2 ploegen een pauze: eerst een jeugdfoto, dan affiche of sponsors.
+      if ((i + 1) % 2 === 0) voegJeugdToe();
       // Sponsors en affiche nooit op dezelfde plaats: daar gaan de sponsors voor.
       if ((i + 1) % PLOEGEN_PER_SPONSOR === 0) voegSponsorsToe();
       else if (AFFICHES.length && TIJD_AFFICHE !== 0 && (i + 1) % PLOEGEN_PER_AFFICHE === 0) dias.push({ afficheBeurt: true });
@@ -455,11 +502,15 @@ const SCRIPT = `
     // Afsluiten: sponsors als die minstens 2 ploegen geleden kwamen, anders
     // een affiche, zodat er geen twee sponsorblokken kort na elkaar staan.
     var n = (ploegen || []).length;
+    if (n % 2 === 1) voegJeugdToe();
     if (!n || n % PLOEGEN_PER_SPONSOR >= 2 || !AFFICHES.length || TIJD_AFFICHE === 0) {
       if (!dias.length || !isSponsorDia(dias[dias.length - 1])) voegSponsorsToe();
     } else if (n % PLOEGEN_PER_SPONSOR !== 0) {
       dias.push({ afficheBeurt: true });
     }
+  }
+  function voegJeugdToe() {
+    if (jeugdZonder.length && TIJD_FOTO > 0) dias.push({ jeugdBeurt: true });
   }
   function voegSponsorsToe() {
     for (var k = 0; k < SPONSOR_PAGINAS.length; k++) dias.push({ sponsorPagina: k });
@@ -488,7 +539,7 @@ const SCRIPT = `
   // De ploegfoto van de volgende dia alvast laden, zodat hij meteen verschijnt.
   var voorgeladen = {};
   function laadVooraf(dia) {
-    dia = welkeAffiche(dia, false);
+    dia = welkeJeugd(welkeAffiche(dia, false), false);
     var src = dia && dia.affiche ? dia.affiche.beeld : dia && dia.fotoVan ? dia.fotoVan.foto : null;
     if (src && !voorgeladen[src]) {
       voorgeladen[src] = true;
@@ -497,16 +548,17 @@ const SCRIPT = `
   }
 
   function toon() {
+    if (nieuweVersie) { location.reload(); return; }
     var dia = dias[nr % dias.length];
+    dia = welkeJeugd(welkeAffiche(dia, true), true);
     var isFoto = !!(dia && dia.fotoVan);
-    dia = welkeAffiche(dia, true);
     var isAffiche = !!(dia && dia.affiche);
     var isSponsor = isSponsorDia(dia);
     var isPloeg = !isFoto && !isAffiche && !isSponsor;
     var p = isFoto ? dia.fotoVan : dia;
     var duur = isFoto ? TIJD_FOTO : isAffiche ? (TIJD_AFFICHE !== null ? TIJD_AFFICHE : dia.affiche.seconden * 1000) : isPloeg ? TIJD_PLOEG : TIJD_SPONSOR;
     el.titel.textContent = isFoto || isPloeg ? p.naam : 'Onze sponsors';
-    el.onder.textContent = isFoto || isPloeg ? p.klassement.reeks : 'Zij maken het mogelijk';
+    el.onder.textContent = isFoto || isPloeg ? (p.klassement ? p.klassement.reeks : '') : 'Zij maken het mogelijk';
     el.balk.innerHTML = VAST ? '' : '<div style="animation: tv-balk ' + duur + 'ms linear forwards"></div>';
     el.inhoud.innerHTML = isAffiche ? '<div class="affiche"><img src="' + esc(dia.affiche.beeld) + '" alt=""></div>' : isFoto ? fotoDia(p) : isPloeg ? ploegDia(dia) : sponsorDia(mislukt && ploegen.length === 0, isSponsor ? dia.sponsorPagina : 0);
     el.strook.style.display = isPloeg ? '' : 'none';
@@ -536,6 +588,14 @@ const SCRIPT = `
 `;
 
 function pagina(): string {
+  const html = paginaZonderVersie();
+  // Vingerafdruk van de pagina: verandert enkel als het tv-scherm zelf
+  // verandert, niet bij elke deploy van de rest van de site.
+  const versie = createHash("sha1").update(html).digest("hex").slice(0, 12);
+  return html.replace("__VERSIE_HIER__", versie);
+}
+
+function paginaZonderVersie(): string {
   const json = (x: unknown) => JSON.stringify(x).replace(/</g, "\\u003c");
   return `<!doctype html>
 <html lang="nl">
@@ -563,7 +623,7 @@ function pagina(): string {
   <div id="inhoud"><div class="wacht">De uitslagen worden opgehaald...</div></div>
   <div id="strook" class="strook" style="display:none"><div class="oproep"><b class="disp">Ook sponsor worden?</b><span>kwslinkhout.be/sponsoring</span></div><div class="venster"><div class="rol"></div></div></div>
 </main>
-<script>window.__PLOEGEN = ${json(PLOEGEN)}; window.__SPONSORS = ${json(SPONSORS.filter((s) => !NIET_OP_TV.includes(s.naam)))}; window.__AFFICHES = ${json(AFFICHES)}; window.__EXTRA_TV = ${json(EXTRA_TV)};</script>
+<script>window.__PLOEGEN = ${json(PLOEGEN)}; window.__SPONSORS = ${json(SPONSORS.filter((s) => !NIET_OP_TV.includes(s.naam)))}; window.__AFFICHES = ${json(AFFICHES)}; window.__EXTRA_TV = ${json(EXTRA_TV)}; window.__JEUGD = ${json(JEUGD)}; window.__VERSIE = "__VERSIE_HIER__";</script>
 <script>${SCRIPT}</script>
 </body>
 </html>`;
