@@ -111,6 +111,13 @@ body { background: #0b0708; color: #fff; font-family: "Inter", system-ui, sans-s
 .kop .tekst { min-width: 0; flex: 1; margin-right: 1.5vw; }
 .kop .titel { font-size: 6.5vh; font-weight: 800; line-height: 1.05; }
 .kop .onder { font-size: 2.8vh; font-weight: 600; color: rgba(255,255,255,0.85); }
+.morgen { display: flex; flex-shrink: 0; align-items: center; margin-right: 2vw; border-right: 0.2vh solid rgba(255,255,255,0.2); padding-right: 2vw; }
+.morgen svg { height: 8vh; width: 10vh; margin-right: 0.8vw; }
+.morgen .mdag { display: block; font-size: 2.4vh; font-weight: 600; color: rgba(255,255,255,0.85); }
+.morgen .mtemp { display: block; font-size: 4.4vh; font-weight: 800; line-height: 1.05; }
+.morgen .mtemp .min { color: #93c5fd; }
+.morgen .mtemp .max { color: #fca5a5; }
+.morgen .mtemp .sep { margin: 0 0.4vw; color: rgba(255,255,255,0.4); }
 .klok { text-align: right; }
 .klok .uur { display: block; font-size: 7vh; font-weight: 800; line-height: 1; }
 .klok .dag { display: block; font-size: 2.4vh; font-weight: 600; color: rgba(255,255,255,0.85); }
@@ -602,9 +609,9 @@ const SCRIPT = `
     '&timezone=Europe%2FBrussels&forecast_days=5';
   var weer = null;
   function haalWeer() {
-    if (TIJD_WEER === 0) return Promise.resolve();
     return fetch(WEER_URL).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (d && d.current && d.daily && d.daily.time) weer = d;
+      toonMorgen();
     }).catch(function () {});
   }
 
@@ -705,6 +712,16 @@ const SCRIPT = `
     }
     return h + '</div><p class="bron">Weergegevens: Open-Meteo.com</p></div>';
   }
+  // Klein in de kopbalk, naast de klok: het weer van morgen.
+  function toonMorgen() {
+    var vak = document.getElementById('morgen');
+    var d = weer && weer.daily;
+    if (!d || d.time.length < 2) { vak.style.display = 'none'; return; }
+    vak.innerHTML = weerTekening(weerSoort(d.weather_code[1])[0]) +
+      '<p><span class="mdag">Morgen</span><span class="mtemp disp num"><span class="min">' + graden(d.temperature_2m_min[1]) +
+      '</span><span class="sep">|</span><span class="max">' + graden(d.temperature_2m_max[1]) + '</span></span></p>';
+    vak.style.display = '';
+  }
   function weerNu() {
     var c = weer.current;
     return 'Nu ' + graden(c.temperature_2m) + ', ' + weerSoort(c.weather_code)[1].toLowerCase() +
@@ -759,6 +776,7 @@ function paginaZonderVersie(): string {
       <p id="titel" class="titel disp afk">Onze sponsors</p>
       <p id="onder" class="onder afk">Zij maken het mogelijk</p>
     </div>
+    <div id="morgen" class="morgen" style="display:none"></div>
     <p class="klok"><span id="uur" class="uur disp num"></span><span id="dag" class="dag"></span></p>
   </header>
   <div id="balk" class="balk"></div>
