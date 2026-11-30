@@ -33,6 +33,7 @@ import { SPONSORS } from "@/lib/sponsors";
  * In het adres:
  *   ?ploeg=25&sponsor=12   seconden per ploeg en per sponsorscherm
  *   ?affiche=20            seconden voor elke affiche (standaard de tijd in AFFICHES, 0 = geen affiches)
+ *   ?weer=15               seconden voor het weerbericht bij het begin van elke ronde (standaard 15, 0 = geen weer)
  *   ?foto=8                seconden voor de ploegfoto vóór elke ploeg (standaard 8, 0 = geen foto's)
  *   ?live=1                herlaadt vanzelf zodra de pagina verandert (handig bij aanpassen)
  *
@@ -179,6 +180,22 @@ body { background: #0b0708; color: #fff; font-family: "Inter", system-ui, sans-s
 .fotodia .naam { position: absolute; right: 57%; bottom: 89.2%; width: 36%; text-align: right; white-space: nowrap; font-size: calc((100vh - 0.8vh) * 0.068); font-weight: 800; line-height: 1; color: #fff; text-shadow: 0 0.3vh 1.2vh rgba(0,0,0,0.7), 0 0 0.4vh rgba(0,0,0,0.6); }
 .affiche { display: flex; height: 100%; align-items: center; justify-content: center; background: #fff; animation: tv-in2 600ms ease-out both; }
 .affiche img { display: block; width: 100vw; height: calc(100vh - 0.8vh); object-fit: contain; }
+.weer { display: flex; height: 100%; flex-direction: column; background: #eef2f6; padding: 3vh 2.5vw 1.5vh; color: #1f2937; animation: tv-in2 600ms ease-out both; }
+.weer .dagen { display: flex; min-height: 0; flex: 1; margin: 0 -0.8vw; }
+.weer .dg { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: center; margin: 0 0.8vw; border-radius: 2.4vh; background: #dfe7ee; padding: 4.5vh 1.4vw 2vh; text-align: center; }
+.weer .dg.vandaag { background: #cdd8e3; box-shadow: 0 0.6vh 2vh rgba(31,41,55,0.12); }
+.weer .dnaam { font-size: 6.4vh; font-weight: 800; line-height: 1; text-transform: uppercase; color: #1f2937; }
+.weer .ddatum { margin-top: 0.6vh; font-size: 3vh; font-weight: 600; color: #374151; }
+.weer .dg svg { height: 24vh; width: 30vh; margin: 1vh 0 0.6vh; }
+.weer .temps { font-size: 9vh; font-weight: 800; line-height: 1; }
+.weer .temps .min { color: #3b82f6; }
+.weer .temps .max { color: #ef4444; }
+.weer .temps .sep { display: inline-block; height: 7vh; width: 0.25vh; margin: 0 1.2vw; vertical-align: -0.8vh; background: #b6c2cf; }
+.weer .info { display: flex; width: 100%; align-items: center; justify-content: center; margin-top: 2.2vh; border-top: 0.2vh solid #b6c2cf; border-bottom: 0.2vh solid #b6c2cf; padding: 1.5vh 0; font-size: 3.3vh; font-weight: 600; color: #374151; white-space: nowrap; }
+.weer .info svg { height: 3.2vh; width: 3.2vh; margin: 0 0.5vw 0 0; }
+.weer .info .wind { margin-left: 1.6vw; }
+.weer .zin { margin-top: 1.8vh; font-size: 3.6vh; font-weight: 700; line-height: 1.2; color: #1f2937; }
+.weer .bron { margin-top: 1.2vh; text-align: right; font-size: 1.8vh; color: #6b7280; }
 .sponsors { display: flex; height: 100%; flex-direction: column; background: #faf8f6; padding: 3vh 4vw 4vh; color: #0b0708; animation: tv-in2 600ms ease-out both; }
 @keyframes tv-in2 { from { opacity: 0 } to { opacity: 1 } }
 .sponsors h2 { text-align: center; font-size: 6vh; font-weight: 800; }
@@ -230,6 +247,8 @@ const SCRIPT = `
   var afficheParam = Number(param('affiche'));
   // null = elke affiche zijn eigen tijd uit AFFICHES.
   var TIJD_AFFICHE = param('affiche') !== null && isFinite(afficheParam) && afficheParam >= 0 ? afficheParam * 1000 : null;
+  var weerParam = Number(param('weer'));
+  var TIJD_WEER = param('weer') !== null && isFinite(weerParam) && weerParam >= 0 ? weerParam * 1000 : 15000;
   var fotoParam = Number(param('foto'));
   var TIJD_FOTO = param('foto') !== null && isFinite(fotoParam) && fotoParam >= 0 ? fotoParam * 1000 : 8000;
   var VAST = param('vast') === '1';
@@ -487,6 +506,7 @@ const SCRIPT = `
 
   function maakDias() {
     dias = [];
+    if (TIJD_WEER > 0) dias.push({ weer: true });
     jeugdZonder = JEUGD.filter(function (j) {
       return !(ploegen || []).some(function (p) { return p.foto === j.foto; });
     });
@@ -550,17 +570,20 @@ const SCRIPT = `
   function toon() {
     if (nieuweVersie) { location.reload(); return; }
     var dia = dias[nr % dias.length];
+    // Geen weergegevens: de weerdia overslaan.
+    if (dia && dia.weer && !weer && dias.length > 1) { nr = (nr + 1) % dias.length; return toon(); }
     dia = welkeJeugd(welkeAffiche(dia, true), true);
+    var isWeer = !!(dia && dia.weer);
     var isFoto = !!(dia && dia.fotoVan);
     var isAffiche = !!(dia && dia.affiche);
     var isSponsor = isSponsorDia(dia);
-    var isPloeg = !isFoto && !isAffiche && !isSponsor;
+    var isPloeg = !isFoto && !isAffiche && !isSponsor && !isWeer;
     var p = isFoto ? dia.fotoVan : dia;
-    var duur = isFoto ? TIJD_FOTO : isAffiche ? (TIJD_AFFICHE !== null ? TIJD_AFFICHE : dia.affiche.seconden * 1000) : isPloeg ? TIJD_PLOEG : TIJD_SPONSOR;
-    el.titel.textContent = isFoto || isPloeg ? p.naam : 'Onze sponsors';
-    el.onder.textContent = isFoto || isPloeg ? (p.klassement ? p.klassement.reeks : '') : 'Zij maken het mogelijk';
+    var duur = isWeer ? TIJD_WEER : isFoto ? TIJD_FOTO : isAffiche ? (TIJD_AFFICHE !== null ? TIJD_AFFICHE : dia.affiche.seconden * 1000) : isPloeg ? TIJD_PLOEG : TIJD_SPONSOR;
+    el.titel.textContent = isWeer ? 'Het weer in Linkhout' : isFoto || isPloeg ? p.naam : 'Onze sponsors';
+    el.onder.textContent = isWeer ? weerNu() : isFoto || isPloeg ? (p.klassement ? p.klassement.reeks : '') : 'Zij maken het mogelijk';
     el.balk.innerHTML = VAST ? '' : '<div style="animation: tv-balk ' + duur + 'ms linear forwards"></div>';
-    el.inhoud.innerHTML = isAffiche ? '<div class="affiche"><img src="' + esc(dia.affiche.beeld) + '" alt=""></div>' : isFoto ? fotoDia(p) : isPloeg ? ploegDia(dia) : sponsorDia(mislukt && ploegen.length === 0, isSponsor ? dia.sponsorPagina : 0);
+    el.inhoud.innerHTML = isWeer ? weerDia() : isAffiche ? '<div class="affiche"><img src="' + esc(dia.affiche.beeld) + '" alt=""></div>' : isFoto ? fotoDia(p) : isPloeg ? ploegDia(dia) : sponsorDia(mislukt && ploegen.length === 0, isSponsor ? dia.sponsorPagina : 0);
     el.strook.style.display = isPloeg ? '' : 'none';
     if (isFoto) pasNaamAan();
     // Bij de ploegfoto geen kopbalk: de naam staat boven de foto, zo kan die groter.
@@ -570,7 +593,126 @@ const SCRIPT = `
     if (!VAST) timer = setTimeout(function () { nr = (nr + 1) % dias.length; toon(); }, duur);
   }
 
+  // Weerbericht voor Linkhout van Open-Meteo (gratis, geen sleutel, enkel
+  // niet-commercieel en met bronvermelding). Lukt het niet, dan wordt de
+  // weerdia gewoon overgeslagen.
+  var WEER_URL = 'https://api.open-meteo.com/v1/forecast?latitude=50.9678&longitude=5.1374' +
+    '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day' +
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant' +
+    '&timezone=Europe%2FBrussels&forecast_days=5';
+  var weer = null;
+  function haalWeer() {
+    if (TIJD_WEER === 0) return Promise.resolve();
+    return fetch(WEER_URL).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (d && d.current && d.daily && d.daily.time) weer = d;
+    }).catch(function () {});
+  }
+
+  // WMO-weercode naar soort tekening, korte omschrijving en een zin per dag.
+  function weerSoort(c) {
+    if (c === 0) return ['zon', 'Zonnig', 'Zonnig en droog'];
+    if (c === 1) return ['zonwolk', 'Overwegend zonnig', 'Droog met veel zon'];
+    if (c === 2) return ['zonwolk', 'Half bewolkt', 'Droog met zon en wolken'];
+    if (c === 3) return ['wolk', 'Bewolkt', 'Grijs en meestal droog'];
+    if (c === 45 || c === 48) return ['mist', 'Mist', 'Mistig en grijs'];
+    if (c >= 51 && c <= 55) return ['motregen', 'Motregen', 'Bewolkt met wat motregen'];
+    if (c === 56 || c === 57 || c === 66 || c === 67) return ['regen', 'IJzel', 'Kans op ijzel, opgelet'];
+    if (c === 61) return ['regen', 'Lichte regen', 'Af en toe lichte regen'];
+    if (c === 63) return ['regen', 'Regen', 'Perioden met regen'];
+    if (c === 65) return ['regen', 'Zware regen', 'Veel en zware regen'];
+    if (c === 71) return ['sneeuw', 'Lichte sneeuw', 'Wat lichte sneeuw'];
+    if (c === 73 || c === 77) return ['sneeuw', 'Sneeuw', 'Sneeuw'];
+    if (c === 75) return ['sneeuw', 'Zware sneeuw', 'Veel sneeuw'];
+    if (c === 80) return ['bui', 'Lichte buien', 'Zon en wolken met een bui'];
+    if (c === 81) return ['bui', 'Buien', 'Afwisselend zon en buien'];
+    if (c === 82) return ['regen', 'Zware buien', 'Zware buien'];
+    if (c === 85 || c === 86) return ['sneeuw', 'Sneeuwbuien', 'Sneeuwbuien'];
+    if (c === 95) return ['onweer', 'Onweer', 'Onweersbuien'];
+    if (c === 96 || c === 99) return ['onweer', 'Onweer met hagel', 'Onweer met hagel'];
+    return ['wolk', 'Bewolkt', 'Grijs en meestal droog'];
+  }
+  // Tekening van 100 x 80: zon achter een wolk met een zacht verloop.
+  function weerTekening(soort) {
+    var defs = '<defs>' +
+      '<linearGradient id="wz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fcd34d"/><stop offset="1" stop-color="#f59e0b"/></linearGradient>' +
+      '<linearGradient id="ww" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e2e8f0"/></linearGradient>' +
+      '<linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a5b4c8"/><stop offset="1" stop-color="#7b8ba3"/></linearGradient>' +
+      '<linearGradient id="wd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8191a8"/><stop offset="1" stop-color="#5b6b84"/></linearGradient>' +
+      '</defs>';
+    function zon(cx, cy, r) {
+      var h = '<g stroke="#fbbf24" stroke-width="3.2" stroke-linecap="round">';
+      for (var i = 0; i < 8; i++) {
+        var a = i * Math.PI / 4 - Math.PI / 2;
+        h += '<line x1="' + (cx + Math.cos(a) * (r + 5)).toFixed(1) + '" y1="' + (cy + Math.sin(a) * (r + 5)).toFixed(1) +
+          '" x2="' + (cx + Math.cos(a) * (r + 11)).toFixed(1) + '" y2="' + (cy + Math.sin(a) * (r + 11)).toFixed(1) + '"/>';
+      }
+      return h + '</g><circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="url(#wz)"/>';
+    }
+    function wolk(dx, dy, schaal, vulling) {
+      return '<path transform="translate(' + dx + ' ' + dy + ') scale(' + schaal + ')" fill="' + vulling + '" ' +
+        'd="M22 60 H74 A13 13 0 0 0 75 34 A19 19 0 0 0 39 29 A15 15 0 0 0 22 60 Z"/>';
+    }
+    function druppels(n) {
+      var h = '<g fill="#60a5fa">';
+      for (var i = 0; i < n; i++) {
+        var x = 40 + i * 10 - (n - 2) * 5, y = 66 + (i % 2) * 5;
+        h += '<path d="M' + x + ' ' + (y - 6) + ' C' + (x + 3) + ' ' + (y - 1) + ' ' + (x + 4) + ' ' + (y + 1) + ' ' + (x + 4) + ' ' + (y + 3) +
+          ' A4 4 0 0 1 ' + (x - 4) + ' ' + (y + 3) + ' C' + (x - 4) + ' ' + (y + 1) + ' ' + (x - 3) + ' ' + (y - 1) + ' ' + x + ' ' + (y - 6) + ' Z"/>';
+      }
+      return h + '</g>';
+    }
+    var b = '';
+    if (soort === 'zon') b = zon(50, 38, 16);
+    else if (soort === 'zonwolk') b = zon(36, 28, 13) + wolk(8, 4, 1, 'url(#ww)');
+    else if (soort === 'wolk') b = wolk(-4, -2, 1.05, 'url(#wg)') + wolk(8, 6, 1, 'url(#ww)');
+    else if (soort === 'mist') b = wolk(4, -6, 1, 'url(#wg)') + '<g stroke="#94a3b8" stroke-width="4" stroke-linecap="round"><line x1="22" y1="62" x2="78" y2="62"/><line x1="30" y1="72" x2="86" y2="72"/></g>';
+    else if (soort === 'motregen') b = wolk(-2, -8, 1, 'url(#wg)') + wolk(8, -2, 1, 'url(#ww)') + druppels(2);
+    else if (soort === 'bui') b = zon(34, 22, 12) + wolk(0, -6, 1, 'url(#wg)') + wolk(8, -2, 1, 'url(#wd)') + druppels(2);
+    else if (soort === 'regen') b = wolk(-4, -10, 1, 'url(#wg)') + wolk(6, -4, 1, 'url(#wd)') + druppels(3);
+    else if (soort === 'sneeuw') b = wolk(-2, -8, 1, 'url(#wg)') + wolk(8, -2, 1, 'url(#ww)') +
+      '<g fill="#fff" stroke="#93c5fd" stroke-width="1.5"><circle cx="38" cy="68" r="3.4"/><circle cx="52" cy="74" r="3.4"/><circle cx="66" cy="68" r="3.4"/></g>';
+    else if (soort === 'onweer') b = wolk(-4, -10, 1, 'url(#wg)') + wolk(6, -4, 1, 'url(#wd)') + '<polygon points="54,54 42,70 50,70 45,80 62,63 54,63 59,54" fill="#facc15"/>';
+    return '<svg viewBox="0 0 100 80" aria-hidden="true">' + defs + b + '</svg>';
+  }
+  var DRUPPEL = '<svg viewBox="0 0 10 14" aria-hidden="true"><path d="M5 0 C8 5 10 7 10 9 A5 5 0 0 1 0 9 C0 7 2 5 5 0 Z" fill="#6b7280"/></svg>';
+  var WINDRICHTING = ['N', 'NO', 'O', 'ZO', 'Z', 'ZW', 'W', 'NW'];
+  function beaufort(kmu) {
+    var grenzen = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
+    for (var i = 0; i < grenzen.length; i++) if (kmu < grenzen[i]) return i;
+    return 12;
+  }
+  function graden(t) { return Math.round(t) + '°'; }
+  function weerDia() {
+    var d = weer.daily;
+    var h = '<div class="weer"><div class="dagen">';
+    for (var i = 0; i < d.time.length && i < 5; i++) {
+      var ms = Date.parse(d.time[i] + 'T12:00:00Z');
+      var naam = i === 0 ? 'Vandaag' : datum(ms, { weekday: 'short' }).replace('.', '');
+      var soort = weerSoort(d.weather_code[i]);
+      var kans = d.precipitation_probability_max ? d.precipitation_probability_max[i] : null;
+      var richting = d.wind_direction_10m_dominant ? WINDRICHTING[Math.round(d.wind_direction_10m_dominant[i] / 45) % 8] : '';
+      var bft = d.wind_speed_10m_max ? beaufort(d.wind_speed_10m_max[i]) : null;
+      var stoot = d.wind_gusts_10m_max ? Math.round(d.wind_gusts_10m_max[i]) : 0;
+      var zin = soort[2] + (stoot >= 50 ? ', rukwinden tot ' + stoot + ' km/u' : '');
+      h += '<div class="dg' + (i === 0 ? ' vandaag' : '') + '">' +
+        '<p class="dnaam disp">' + esc(naam) + '</p>' +
+        '<p class="ddatum">' + esc(datum(ms, { day: 'numeric', month: 'long' })) + '</p>' +
+        weerTekening(soort[0]) +
+        '<p class="temps disp num"><span class="min">' + graden(d.temperature_2m_min[i]) + '</span><span class="sep"></span><span class="max">' + graden(d.temperature_2m_max[i]) + '</span></p>' +
+        '<p class="info">' + (kans === null ? '' : DRUPPEL + kans + '%') +
+        (bft === null ? '' : '<span class="wind">' + richting + ' ' + bft + ' Bft</span>') + '</p>' +
+        '<p class="zin">' + esc(zin) + '</p></div>';
+    }
+    return h + '</div><p class="bron">Weergegevens: Open-Meteo.com</p></div>';
+  }
+  function weerNu() {
+    var c = weer.current;
+    return 'Nu ' + graden(c.temperature_2m) + ', ' + weerSoort(c.weather_code)[1].toLowerCase() +
+      ', voelt aan als ' + graden(c.apparent_temperature) + ' · bijgewerkt om ' + String(c.time).slice(11, 16);
+  }
+
   function laad() {
+    haalWeer();
     haalAlles().then(function (lijst) {
       var eerste = ploegen === null;
       if (lijst.length) { ploegen = lijst; mislukt = false; }
