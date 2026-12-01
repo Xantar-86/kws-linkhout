@@ -21,8 +21,8 @@ export default async function NieuweEvaluatie() {
         <h1 className="font-display text-3xl font-bold uppercase">Nieuwe evaluatie</h1>
         <ol className="flex flex-wrap gap-2 text-sm">
           <li className="rounded-md bg-inkt-900 px-2 py-1 font-semibold text-white">1 Ploeg en datum</li>
-          <li className="rounded-md bg-zand-100 px-2 py-1 text-inkt-700">2 Vragen kiezen</li>
-          <li className="rounded-md bg-zand-100 px-2 py-1 text-inkt-700">3 Overzicht en versturen</li>
+          <li className="rounded-md bg-zand-100 px-2 py-1 text-inkt-700">2 Vragen</li>
+          <li className="rounded-md bg-zand-100 px-2 py-1 text-inkt-700">3 Overzicht en online zetten</li>
         </ol>
       </div>
       <Kaart titel="Ploeg en datum">

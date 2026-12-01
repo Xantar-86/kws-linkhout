@@ -1,4 +1,4 @@
-import { SPELER, TRAINER, type Antwoorden } from "@/lib/jeugd/vragen";
+import { SCORES, type Antwoorden, type Instellingen } from "@/lib/jeugd/vragen";
 
 /**
  * Grafieken op de fiche. Twee reeksen, altijd dezelfde kleuren:
@@ -7,31 +7,21 @@ import { SPELER, TRAINER, type Antwoorden } from "@/lib/jeugd/vragen";
 
 const KLEUR = { trainer: "#2a78d6", speler: "#eb6834" };
 
+// Trainer en speler scoren dezelfde vragen met dezelfde id.
 const DOMEIN_VAN = new Map<string, string>();
-const TEKST_VAN = new Map<string, string>();
-for (const r of TRAINER) {
-  for (const v of r.vragen) {
-    if (r.domein) DOMEIN_VAN.set(v.id, r.domein);
-    TEKST_VAN.set(v.id, v.tekst);
-  }
-}
-const DOMEINEN = ["Techniek", "Tactiek", "Fysiek", "Mentaal", "Keeper"];
+for (const r of SCORES) for (const v of r.vragen) if (r.domein) DOMEIN_VAN.set(v.id, r.domein);
+const DOMEINEN = ["Techniek", "Keeper", "Tactiek", "Fysiek", "Mentaal"];
 
 function gemiddelde(x: number[]): number | undefined {
   return x.length ? Math.round((x.reduce((a, b) => a + b, 0) / x.length) * 10) / 10 : undefined;
 }
 
-/** Gemiddelde per domein; voor de speler via de trainervraag die hetzelfde meet. */
-export function domeinScores(rol: "trainer" | "speler", a: Antwoorden | undefined): Record<string, number> {
+/** Gemiddelde per domein (Techniek, Tactiek, ...), voor trainer en speler op dezelfde manier. */
+export function domeinScores(a: Antwoorden | undefined): Record<string, number> {
   const per: Record<string, number[]> = {};
   if (!a?.scores) return {};
   for (const [id, w] of Object.entries(a.scores)) {
-    let d: string | undefined;
-    if (rol === "trainer") d = DOMEIN_VAN.get(id);
-    else {
-      const v = SPELER.flatMap((r) => r.vragen).find((x) => x.id === id);
-      d = v?.soort === "score" && v.vergelijk ? DOMEIN_VAN.get(v.vergelijk) : undefined;
-    }
+    const d = DOMEIN_VAN.get(id);
     if (d) (per[d] ??= []).push(w);
   }
   return Object.fromEntries(Object.entries(per).map(([d, l]) => [d, gemiddelde(l)!]));
@@ -142,53 +132,86 @@ export function Evolutie({ punten }: { punten: { ronde: string; trainer: Record<
   );
 }
 
-/** Trainer naast speler, per vraag die beiden scoorden. Een verschil van 2 of meer valt op. */
-export function Vergelijking({ trainer, speler }: { trainer: Antwoorden; speler: Antwoorden }) {
-  const paren = SPELER.flatMap((r) => r.vragen)
-    .flatMap((v) => {
-      if (v.soort !== "score" || !v.vergelijk) return [];
-      const t = trainer.scores?.[v.vergelijk];
-      const s = speler.scores?.[v.id];
-      return t && s ? [{ id: v.id, tekst: TEKST_VAN.get(v.vergelijk) ?? v.tekst, t, s }] : [];
-    })
-    .filter((p, i, l) => l.findIndex((q) => q.tekst === p.tekst) === i);
-  if (!paren.length) return null;
+type Paar = { id: string; tekst: string; t?: number; s?: number };
+
+/**
+ * Trainer naast speler, voor elke vraag, per onderdeel. Trainer en speler
+ * kregen dezelfde vragen, dus elke score staat hier naast die van de ander.
+ * Een verschil van 2 of meer valt op.
+ */
+export function Vergelijking({ trainer, speler, inst }: { trainer?: Antwoorden; speler?: Antwoorden; inst?: Instellingen }) {
+  const t = trainer?.scores ?? {};
+  const s = speler?.scores ?? {};
+  const groepen = SCORES.map((r) => ({
+    titel: r.titel,
+    paren: r.vragen.flatMap((v): Paar[] => (t[v.id] || s[v.id] ? [{ id: v.id, tekst: v.tekst, t: t[v.id], s: s[v.id] }] : [])),
+  }));
+  const eigen = (inst?.eigen ?? []).filter((v) => v.rol === "beide" && v.soort === "score");
+  if (eigen.length) {
+    groepen.push({
+      titel: "Eigen vragen",
+      paren: eigen.flatMap((v): Paar[] => (t[v.id] || s[v.id] ? [{ id: v.id, tekst: v.tekst, t: t[v.id], s: s[v.id] }] : [])),
+    });
+  }
+  const zichtbaar = groepen.filter((g) => g.paren.length);
+  if (!zichtbaar.length) return null;
   const B = 150;
   const x = (w: number) => 8 + ((w - 1) * (B - 16)) / 4;
+  const gem = (l: (number | undefined)[]) => {
+    const n = l.filter((w): w is number => w !== undefined);
+    return n.length ? String(Math.round((n.reduce((a, b) => a + b, 0) / n.length) * 10) / 10).replace(".", ",") : "–";
+  };
   return (
-    <div className="grid gap-2">
+    <div className="@container grid gap-3">
       <Legende />
-      <ul className="grid gap-1">
-        {paren.map((p) => {
-          const verschil = Math.abs(p.t - p.s) >= 2;
-          return (
-            <li key={p.id} className={`grid grid-cols-[1fr_auto] items-center gap-3 rounded-lg px-2 py-1 text-sm ${verschil ? "bg-zand-100" : ""}`}>
-              <span>
-                {p.tekst}
-                {verschil && (
-                  <span className="ml-2 whitespace-nowrap rounded bg-inkt-900 px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                    {p.s > p.t ? "schat zich hoger in" : "schat zich lager in"}
+      {/* Op een breed scherm twee rubrieken naast elkaar, anders staat alles ver uit elkaar. */}
+      <div className="grid items-start gap-3 @3xl:grid-cols-2 @3xl:gap-x-10">
+      {zichtbaar.map((g) => (
+        <div key={g.titel} className="grid gap-1">
+          <div className="flex items-baseline justify-between gap-3 border-b border-zand-200 pb-1">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-inkt-600">{g.titel}</h4>
+            <span className="text-xs tabular-nums text-inkt-600">
+              gemiddeld trainer {gem(g.paren.map((p) => p.t))} · speler {gem(g.paren.map((p) => p.s))}
+            </span>
+          </div>
+          <ul className="grid gap-0.5">
+            {g.paren.map((p) => {
+              const verschil = p.t !== undefined && p.s !== undefined && Math.abs(p.t - p.s) >= 2;
+              return (
+                <li key={p.id} className={`grid grid-cols-[1fr_auto] items-center gap-3 rounded-lg px-2 py-1 text-sm ${verschil ? "bg-zand-100" : ""}`}>
+                  <span>
+                    {p.tekst}
+                    {verschil && (
+                      <span className="ml-2 whitespace-nowrap rounded bg-inkt-900 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                        {p.s! > p.t! ? "schat zich hoger in" : "schat zich lager in"}
+                      </span>
+                    )}
                   </span>
-                )}
-              </span>
-              <svg viewBox={`0 0 ${B} 20`} className="w-36" role="img" aria-label={`Trainer ${p.t}, speler ${p.s}`}>
-                <line x1={x(1)} x2={x(5)} y1="10" y2="10" stroke="#e7e1d4" strokeWidth="2" strokeLinecap="round" />
-                {[1, 2, 3, 4, 5].map((w) => (
-                  <circle key={w} cx={x(w)} cy="10" r="1.5" fill="#c9c0ad" />
-                ))}
-                <g>
-                  <title>{`Speler: ${p.s}`}</title>
-                  <circle cx={x(p.s)} cy="10" r="5.5" fill="#fff" stroke={KLEUR.speler} strokeWidth="2.5" />
-                </g>
-                <g>
-                  <title>{`Trainer: ${p.t}`}</title>
-                  <circle cx={x(p.t)} cy="10" r="4.5" fill={KLEUR.trainer} stroke="#fff" strokeWidth="2" />
-                </g>
-              </svg>
-            </li>
-          );
-        })}
-      </ul>
+                  <svg viewBox={`0 0 ${B} 20`} className="w-36" role="img" aria-label={`Trainer ${p.t ?? "geen"}, speler ${p.s ?? "geen"}`}>
+                    <line x1={x(1)} x2={x(5)} y1="10" y2="10" stroke="#e7e1d4" strokeWidth="2" strokeLinecap="round" />
+                    {[1, 2, 3, 4, 5].map((w) => (
+                      <circle key={w} cx={x(w)} cy="10" r="1.5" fill="#c9c0ad" />
+                    ))}
+                    {p.s !== undefined && (
+                      <g>
+                        <title>{`Speler: ${p.s}`}</title>
+                        <circle cx={x(p.s)} cy="10" r="5.5" fill="#fff" stroke={KLEUR.speler} strokeWidth="2.5" />
+                      </g>
+                    )}
+                    {p.t !== undefined && (
+                      <g>
+                        <title>{`Trainer: ${p.t}`}</title>
+                        <circle cx={x(p.t)} cy="10" r="4.5" fill={KLEUR.trainer} stroke="#fff" strokeWidth="2" />
+                      </g>
+                    )}
+                  </svg>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+      </div>
     </div>
   );
 }

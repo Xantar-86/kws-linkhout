@@ -1,0 +1,152 @@
+import Link from "next/link";
+import { db } from "@/lib/supabase";
+import { vereisGebruiker } from "@/lib/jeugd/toegang";
+import { siteFoto, zichtbarePloegen } from "@/lib/jeugd/gegevens";
+import { isOpen, status } from "@/lib/jeugd/evaluatie";
+import { gevraagdeGesprekken, laatsteRondes } from "@/lib/jeugd/gesprekken";
+import { GesprekkenSectie } from "../Gesprekken";
+import { Kaart, Portret, datumLang } from "../Onderdelen";
+
+export const metadata = { title: "Trainer" };
+
+/**
+ * De pagina van de trainer: wat er voor zijn ploegen te doen is. Gevraagde
+ * gesprekken, de evaluaties die hij nog moet invullen en blessures. Iedereen
+ * ziet hier enkel de ploegen van zijn account.
+ */
+
+function Tegel({ getal, label, nadruk, href }: { getal: number; label: string; nadruk?: boolean; href: string }) {
+  return (
+    <a href={href} className={`grid gap-0.5 rounded-xl border bg-white p-4 shadow-zacht hover:border-inkt-600 ${nadruk ? "border-primary-600" : "border-zand-200"}`}>
+      <span className={`font-display text-3xl font-bold tabular-nums ${nadruk ? "text-primary-700" : "text-inkt-900"}`}>{getal}</span>
+      <span className="text-sm text-inkt-700">{label}</span>
+    </a>
+  );
+}
+
+export default async function Trainer() {
+  const ik = await vereisGebruiker();
+  const ploegen = await zichtbarePloegen(ik);
+  const ploegIds = ploegen.map((p) => p.id);
+  const nu = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Brussels" });
+
+  const [standen, { data: spelersData }, { data: blessures }] = await Promise.all([
+    laatsteRondes(ploegen),
+    ploegIds.length
+      ? db().from("jeugd_spelers").select("id, voornaam, achternaam, ploegen").eq("actief", true).overlaps("ploegen", ploegIds).range(0, 4999)
+      : Promise.resolve({ data: [] }),
+    db().from("jeugd_notities").select("id, speler_id, tekst, van, tot").eq("soort", "blessure").or(`tot.is.null,tot.gte.${nu}`),
+  ]);
+  const spelers = new Map(((spelersData ?? []) as { id: string; voornaam: string; achternaam: string; ploegen: string[] }[]).map((s) => [s.id, s]));
+  const gevraagd = await gevraagdeGesprekken(standen);
+  const gesprekOpen = gevraagd.filter((g) => !g.besproken).length;
+
+  // Lopende evaluaties: per ploeg wie de trainer nog moet invullen.
+  const lopend = standen
+    .filter((s) => isOpen(s.ronde))
+    .map((s) => {
+      const lijst = [...s.perSpeler.entries()].filter(([id]) => spelers.has(id));
+      const telling = (rol: "trainer" | "speler" | "ouders") => lijst.filter(([, v]) => status(v[rol]) === "ingediend").length;
+      const nogTeDoen = lijst
+        .filter(([, v]) => status(v.trainer) !== "ingediend")
+        .map(([id, v]) => ({ s: spelers.get(id)!, bezig: status(v.trainer) === "bezig" }))
+        .sort((a, b) => a.s.voornaam.localeCompare(b.s.voornaam, "nl"));
+      return { ...s, totaal: lijst.length, trainer: telling("trainer"), speler: telling("speler"), ouders: telling("ouders"), nogTeDoen };
+    });
+  const nogInTeVullen = lopend.reduce((n, l) => n + l.nogTeDoen.length, 0);
+  const geblesseerd = (blessures ?? []).filter((b) => spelers.has(b.speler_id as string));
+
+  return (
+    <div className="grid gap-8">
+      <div className="grid gap-1">
+        <h1 className="font-display text-3xl font-bold uppercase">Trainer</h1>
+        <p className="text-sm text-inkt-700">{ploegen.map((p) => p.kort).join(", ") || "Nog geen ploegen aan je account gekoppeld"}.</p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+        <Tegel getal={gesprekOpen} label={gesprekOpen === 1 ? "gesprek te houden" : "gesprekken te houden"} nadruk={gesprekOpen > 0} href="#gesprekken" />
+        <Tegel getal={nogInTeVullen} label={nogInTeVullen === 1 ? "evaluatie nog in te vullen" : "evaluaties nog in te vullen"} href="#evaluaties" />
+        <Tegel getal={geblesseerd.length} label={geblesseerd.length === 1 ? "speler geblesseerd" : "spelers geblesseerd"} href="#blessures" />
+      </div>
+
+      <GesprekkenSectie
+        lijst={gevraagd}
+        uitleg='Uit de laatste evaluatie van je ploegen: spelers waarvoor jij een gesprek wil, of waarvan de ouders om een gesprek vroegen. Neem zelf contact op om een moment af te spreken. Na het gesprek duid je in de evaluatie van de speler aan dat het besproken is; dan schuift het naar "Gehad".'
+      />
+
+      <section id="evaluaties" className="grid scroll-mt-6 gap-4">
+        <div className="grid gap-1">
+          <h2 className="font-display text-2xl font-bold uppercase">Lopende evaluaties</h2>
+          <p className="max-w-3xl text-sm text-inkt-700">Per ploeg hoeveel trainer, spelers en ouders al invulden, en welke spelers jij nog moet doen.</p>
+        </div>
+        {lopend.length === 0 ? (
+          <p className="rounded-xl border border-zand-200 bg-white p-4 text-sm text-inkt-700">
+            Er loopt nu geen evaluatie. Een nieuwe maak je via <Link href="/spelers/evaluaties" className="font-medium text-primary-700">Evaluaties</Link>.
+          </p>
+        ) : (
+          lopend.map((l) => (
+            <Kaart
+              key={`${l.ronde.id}|${l.ploeg.id}`}
+              titel={`${l.ploeg.kort} · ${l.ronde.naam}`}
+              rechts={
+                <Link href={`/spelers/evaluaties/${l.ronde.id}`} className="text-sm font-medium text-primary-700 hover:underline">
+                  Naar de evaluatie
+                </Link>
+              }
+            >
+              <p className="text-sm tabular-nums text-inkt-700">
+                Open tot {datumLang(l.ronde.open_tot)} · trainer {l.trainer}/{l.totaal} · speler {l.speler}/{l.totaal} · ouders {l.ouders}/{l.totaal}
+              </p>
+              {l.nogTeDoen.length === 0 ? (
+                <p className="text-sm text-emerald-800">Je hebt iedereen ingevuld.</p>
+              ) : (
+                <ul className="flex flex-wrap gap-2">
+                  {l.nogTeDoen.map(({ s, bezig }) => (
+                    <li key={s.id}>
+                      <Link
+                        href={`/spelers/evaluaties/${l.ronde.id}/speler/${s.id}`}
+                        className="flex items-center gap-2 rounded-lg border border-zand-300 bg-white py-1 pl-1 pr-3 text-sm hover:border-primary-700"
+                      >
+                        <Portret foto={siteFoto(s)} naam={`${s.voornaam} ${s.achternaam}`} grootte={28} />
+                        {s.voornaam} {s.achternaam}
+                        {bezig && <span className="rounded bg-amber-50 px-1.5 text-[11px] font-medium text-amber-800">bezig</span>}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Kaart>
+          ))
+        )}
+      </section>
+
+      <section id="blessures" className="grid scroll-mt-6 gap-4">
+        <h2 className="font-display text-2xl font-bold uppercase">Geblesseerd</h2>
+        {geblesseerd.length === 0 ? (
+          <p className="rounded-xl border border-zand-200 bg-white p-4 text-sm text-inkt-700">Niemand van je ploegen staat als geblesseerd genoteerd.</p>
+        ) : (
+          <ul className="grid gap-2 lg:grid-cols-2">
+            {geblesseerd.map((b) => {
+              const s = spelers.get(b.speler_id as string)!;
+              return (
+                <li key={b.id as string} className="flex items-start gap-3 rounded-xl border border-zand-200 bg-white p-3 text-sm">
+                  <Portret foto={siteFoto(s)} naam={`${s.voornaam} ${s.achternaam}`} grootte={36} />
+                  <span className="grid gap-0.5">
+                    <Link href={`/spelers/speler/${s.id}`} className="font-semibold hover:text-primary-700">
+                      {s.voornaam} {s.achternaam}
+                    </Link>
+                    <span className="text-xs text-inkt-600">
+                      {b.van ? `Sinds ${datumLang(b.van as string)}` : "Geblesseerd"}
+                      {b.tot ? `, terug op ${datumLang(b.tot as string)}` : ", nog geen datum van terugkeer"}
+                    </span>
+                    <span className="line-clamp-2 text-inkt-800">{b.tekst as string}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

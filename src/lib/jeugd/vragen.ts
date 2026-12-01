@@ -1,23 +1,25 @@
 /**
  * De vragen van de halfjaarlijkse evaluatie, voor trainer, speler en ouders.
  *
- * Gebaseerd op het clubformulier U13-U17, de nieuwe voorstellen en de
- * opbouw van het POP/PAP van RC Hades. Dubbels zijn samengevoegd:
- * - "Eerste baltoets" zit in balcontrole en aanname.
- * - "Coördinatie en duelkracht" is gesplitst in twee vragen.
- * - De persoonlijkheidsscores van Hades zitten in de mentale vragen van de
- *   trainer (motivatie, druk, leergierig, orde, sociaal, communicatie).
- * - "Coaching van de verdediging" bij keepers zit in communicatie op het veld.
- * - De zelfscore per domein (Hades) valt weg: de speler scoort dezelfde
- *   onderdelen als de trainer, zodat ze naast elkaar kunnen staan.
- * - Werkpunten, het doel voor het volgende halfjaar en het actieplan zijn
- *   één lijst van maximaal drie werkpunten, die bij de volgende evaluatie
- *   bovenaan staan om op te volgen.
- * - De vier spelfases zitten in de tactische vragen.
- * - "Wat merk je thuis" en "wat moet de trainer weten" zijn één vraag.
+ * Vaste standaardvragen (sinds december 2026): de trainer kan niets meer
+ * afvinken, enkel eigen vragen toevoegen.
+ *
+ * Trainer en speler scoren exact dezelfde onderdelen, met dezelfde id. De
+ * trainer leest de vakterm ("Balcontrole, aanname en eerste baltoets"), de
+ * speler dezelfde vraag in ik-taal ("Ik kan de bal goed aannemen"). Zo staat
+ * elke vraag in de grafieken trainer naast speler.
+ *
+ * Keepers (vanaf U8) krijgen hun eigen evaluatie: keeperstechniek en
+ * keepersspel in plaats van techniek en tactiek van een veldspeler. Fysiek en
+ * mentaal zijn voor iedereen gelijk. De trainer duidt de keepers per ronde aan.
+ *
+ * Leeftijd: groepen (jong U6-U9, midden U10-U12, oud U13-U17) en waar nodig
+ * een ondergrens per vraag (`vanaf`, bv. kopspel pas vanaf U15).
  *
  * De ids blijven altijd dezelfde: oude antwoorden hangen eraan vast. Een
- * vraag weghalen mag, een id hergebruiken voor iets anders niet.
+ * vraag weghalen mag, een id hergebruiken voor iets anders niet. Oude
+ * spelersantwoorden (s1, s2, ...) worden bij het lezen omgezet naar de id van
+ * de trainersvraag die hetzelfde meet, zie OUDE_SPELER_IDS.
  */
 
 export type Groep = "jong" | "midden" | "oud";
@@ -28,98 +30,149 @@ const J: Groep[] = ["jong"];
 const M: Groep[] = ["midden", "oud"];
 const O: Groep[] = ["oud"];
 
-export type Vraag =
-  | { id: string; soort: "score"; tekst: string; groepen: Groep[]; keeper?: "enkel" | "niet"; vergelijk?: string }
-  | { id: string; soort: "tekst"; tekst: string; groepen: Groep[]; hint?: string; vertrouwelijk?: boolean; regels?: number }
-  | { id: string; soort: "posities"; tekst: string; groepen: Groep[]; hint?: string }
-  | { id: string; soort: "taken"; tekst: string; groepen: Groep[] }
-  | { id: string; soort: "werkpunten"; tekst: string; groepen: Groep[]; hint?: string };
+/** Voor wie een rubriek of vraag geldt: veldspelers, keepers, of iedereen (leeg). */
+export type Voor = "veld" | "keeper";
 
-export type Rubriek = { id: string; titel: string; uitleg?: string; domein?: string; opmerking?: boolean; vragen: Vraag[] };
+export type Vraag =
+  | { id: string; soort: "score"; tekst: string; ik?: string; groepen: Groep[]; vanaf?: number; voor?: Voor }
+  | { id: string; soort: "tekst"; tekst: string; groepen: Groep[]; vanaf?: number; hint?: string; vertrouwelijk?: boolean; regels?: number }
+  | { id: string; soort: "posities"; tekst: string; groepen: Groep[]; vanaf?: number; hint?: string; voor?: Voor }
+  | { id: string; soort: "taken"; tekst: string; groepen: Groep[]; vanaf?: number }
+  | { id: string; soort: "werkpunten"; tekst: string; groepen: Groep[]; vanaf?: number; hint?: string };
+
+export type Rubriek = { id: string; titel: string; ikTitel?: string; uitleg?: string; domein?: string; opmerking?: boolean; voor?: Voor; vragen: Vraag[] };
+
+/** Wie er geëvalueerd wordt: leeftijdsgroep, U van de ploeg, en keeper of niet. */
+export type Profiel = { groep: Groep; u: number; keeper: boolean };
+
+/** Keepers krijgen hun eigen evaluatie vanaf U8. */
+export const KEEPER_VANAF = 8;
 
 /** Groep volgens de ploeg: tot U9 jong, U10 tot U12 midden, vanaf U13 oud. */
 export function groepVanPloeg(kort: string | undefined): Groep {
-  const n = Number(kort?.match(/U\s?0*(\d+)/i)?.[1] ?? 13);
+  const n = uVanPloeg(kort);
   return n <= 9 ? "jong" : n <= 12 ? "midden" : "oud";
+}
+
+/** "U16-U17" wordt 16, "U08" wordt 8. Onbekend: 13. */
+export function uVanPloeg(kort: string | undefined): number {
+  return Number(kort?.match(/U\s?0*(\d+)/i)?.[1] ?? 13);
+}
+
+/** Een redelijke U als die niet gekend is (oude evaluaties). */
+export function standaardU(groep: Groep): number {
+  return groep === "jong" ? 8 : groep === "midden" ? 11 : 15;
 }
 
 export const GROEP_NAAM: Record<Groep, string> = { jong: "U6 tot U9", midden: "U10 tot U12", oud: "U13 tot U17" };
 
 // ---------------------------------------------------------------------------
-// Trainer
+// Scores: dezelfde voor trainer en speler.
 
-export const TRAINER: Rubriek[] = [
+export const SCORES: Rubriek[] = [
   {
     id: "techniek",
     titel: "Techniek",
+    ikTitel: "Met de bal",
     domein: "Techniek",
     opmerking: true,
+    voor: "veld",
     vragen: [
-      { id: "t1", soort: "score", tekst: "Balcontrole, aanname en eerste baltoets", groepen: A },
-      { id: "t2", soort: "score", tekst: "Passing, kort en lang", groepen: A },
-      { id: "t3", soort: "score", tekst: "Dribbelen en 1-tegen-1", groepen: A },
-      { id: "t4", soort: "score", tekst: "Afwerking", groepen: A, keeper: "niet" },
-      { id: "t6", soort: "score", tekst: "Tweevoetigheid (links en rechts)", groepen: A },
-      { id: "t7", soort: "score", tekst: "Kopspel", groepen: O, keeper: "niet" },
-      { id: "t8", soort: "score", tekst: "Verdedigen in 1-tegen-1 (bal afpakken)", groepen: M, keeper: "niet" },
+      { id: "t1", soort: "score", tekst: "Balcontrole, aanname en eerste baltoets", ik: "Ik kan de bal goed aannemen en meenemen", groepen: A },
+      { id: "t2", soort: "score", tekst: "Passing, kort en lang", ik: "Mijn passes komen goed aan", groepen: A },
+      { id: "t3", soort: "score", tekst: "Dribbelen en 1-tegen-1", ik: "Ik durf een tegenstander uit te dagen en voorbij te gaan", groepen: A },
+      { id: "t4", soort: "score", tekst: "Afwerking", ik: "Ik werk goed af op doel", groepen: A },
+      { id: "t6", soort: "score", tekst: "Tweevoetigheid (links en rechts)", ik: "Ik speel met links en met rechts", groepen: A },
+      { id: "t8", soort: "score", tekst: "Verdedigen in 1-tegen-1 (bal afpakken)", ik: "Ik kan de bal afpakken in een 1-tegen-1", groepen: M },
+      { id: "t7", soort: "score", tekst: "Kopspel", ik: "Ik durf te koppen en kop de bal goed weg", groepen: O, vanaf: 15 },
     ],
   },
   {
     id: "keeper",
-    titel: "Keeper",
+    titel: "Keeperstechniek",
+    ikTitel: "Als keeper",
     domein: "Keeper",
     opmerking: true,
+    voor: "keeper",
     vragen: [
-      { id: "g1", soort: "score", tekst: "Vangen en klemmen", groepen: A, keeper: "enkel" },
-      { id: "g2", soort: "score", tekst: "Positiekeuze en uitkomen", groepen: M, keeper: "enkel" },
-      { id: "g3", soort: "score", tekst: "Duiken en vallen", groepen: A, keeper: "enkel" },
-      { id: "g4", soort: "score", tekst: "Voetenwerk, uittrap en uitworp", groepen: M, keeper: "enkel" },
+      { id: "g1", soort: "score", tekst: "Vangen en klemmen", ik: "Ik vang de bal goed en laat hem niet los", groepen: A },
+      { id: "g3", soort: "score", tekst: "Duiken en vallen", ik: "Ik durf te duiken en val goed", groepen: A },
+      { id: "g7", soort: "score", tekst: "Voetenwerk en meevoetballen", ik: "Ik speel goed mee met mijn voeten", groepen: A },
+      { id: "g2", soort: "score", tekst: "Positiekeuze en uitkomen", ik: "Ik sta goed opgesteld en kom op het juiste moment uit", groepen: M },
+      { id: "g5", soort: "score", tekst: "1-tegen-1 tegen een aanvaller", ik: "Ik blijf rustig en maak me groot in een 1-tegen-1", groepen: M },
+      { id: "g4", soort: "score", tekst: "Uittrap en uitworp", ik: "Mijn uittrap en uitworp komen goed aan", groepen: M },
+      { id: "g6", soort: "score", tekst: "Hoge ballen en voorzetten", ik: "Ik pak hoge ballen en voorzetten", groepen: O },
     ],
   },
   {
     id: "tactiek",
     titel: "Tactiek",
+    ikTitel: "In de ploeg",
     domein: "Tactiek",
     opmerking: true,
+    voor: "veld",
     vragen: [
-      { id: "k6", soort: "score", tekst: "Samenspel: speelt de bal af aan een ploegmaat", groepen: J },
-      { id: "k1", soort: "score", tekst: "Spelinzicht en keuzes aan de bal", groepen: M },
-      { id: "k2", soort: "score", tekst: "Positiespel en vrijlopen bij balbezit", groepen: M },
-      { id: "k3", soort: "score", tekst: "Ruimte herkennen en benutten", groepen: O },
-      { id: "k4", soort: "score", tekst: "Omschakelen bij balverlies en balwinst", groepen: M },
-      { id: "k5", soort: "score", tekst: "Verdedigend positiespel: druk zetten en dekken", groepen: M },
+      { id: "k6", soort: "score", tekst: "Samenspel: speelt de bal af aan een ploegmaat", ik: "Ik speel de bal af naar een ploegmaat", groepen: J },
+      { id: "k1", soort: "score", tekst: "Spelinzicht en keuzes aan de bal", ik: "Ik maak goede keuzes als ik de bal heb", groepen: M },
+      { id: "k2", soort: "score", tekst: "Positiespel en vrijlopen bij balbezit", ik: "Ik weet waar ik moet staan en loop me vrij", groepen: M },
+      { id: "k3", soort: "score", tekst: "Ruimte herkennen en benutten", ik: "Ik zie waar er ruimte is en gebruik die", groepen: O },
+      { id: "k4", soort: "score", tekst: "Omschakelen bij balverlies en balwinst", ik: "Ik schakel snel om als we de bal verliezen of winnen", groepen: M },
+      { id: "k5", soort: "score", tekst: "Verdedigend positiespel: druk zetten en dekken", ik: "Ik zet druk en dek goed als de tegenstander de bal heeft", groepen: M },
+    ],
+  },
+  {
+    id: "keeperspel",
+    titel: "Keepersspel",
+    ikTitel: "Mijn spel als keeper",
+    domein: "Keeper",
+    opmerking: true,
+    voor: "keeper",
+    vragen: [
+      { id: "g10", soort: "score", tekst: "Meespelen: aanspeelbaar en goed inspelen", ik: "Ik ben aanspeelbaar en speel de bal goed in naar een ploegmaat", groepen: A },
+      { id: "g8", soort: "score", tekst: "Coaching van de verdediging", ik: "Ik coach mijn verdediging luid en duidelijk", groepen: M },
+      { id: "g9", soort: "score", tekst: "Snel en slim herstarten na een redding", ik: "Na een redding breng ik de bal snel en goed terug in het spel", groepen: M },
     ],
   },
   {
     id: "fysiek",
     titel: "Fysiek",
+    ikTitel: "Mijn lichaam",
     domein: "Fysiek",
     opmerking: true,
     vragen: [
-      { id: "f4", soort: "score", tekst: "Motoriek: lopen, springen, evenwicht", groepen: J },
-      { id: "f1", soort: "score", tekst: "Snelheid (start- en loopsnelheid)", groepen: A },
-      { id: "f2", soort: "score", tekst: "Uithouding en wendbaarheid", groepen: M },
-      { id: "f3a", soort: "score", tekst: "Coördinatie", groepen: M },
-      { id: "f3b", soort: "score", tekst: "Duelkracht", groepen: M },
+      { id: "f4", soort: "score", tekst: "Motoriek: lopen, springen, evenwicht", ik: "Ik kan goed lopen, springen en in evenwicht blijven", groepen: J },
+      { id: "f1", soort: "score", tekst: "Snelheid (start- en loopsnelheid)", ik: "Ik ben snel", groepen: A },
+      { id: "f2", soort: "score", tekst: "Uithouding en wendbaarheid", ik: "Ik hou het lang vol en draai snel", groepen: M },
+      { id: "f3a", soort: "score", tekst: "Coördinatie", ik: "Ik beweeg vlot en mijn lichaam doet wat ik wil", groepen: M },
+      { id: "f3b", soort: "score", tekst: "Duelkracht", ik: "Ik win mijn duels", groepen: M },
+      { id: "l1", soort: "score", tekst: "Leefstijl: slaap, voeding en rust voor een wedstrijd", ik: "Ik slaap genoeg, eet gezond en rust voor een wedstrijd", groepen: O },
     ],
   },
   {
     id: "mentaal",
     titel: "Mentaal en persoonlijkheid",
+    ikTitel: "Ikzelf",
     domein: "Mentaal",
     opmerking: true,
     vragen: [
-      { id: "m1", soort: "score", tekst: "Inzet en motivatie op training", groepen: A },
-      { id: "m2", soort: "score", tekst: "Concentratie en omgaan met druk in de wedstrijd", groepen: M },
-      { id: "m3", soort: "score", tekst: "Zelfvertrouwen en doorzettingsvermogen", groepen: A },
-      { id: "m4", soort: "score", tekst: "Coachbaarheid en leergierigheid", groepen: A },
-      { id: "m7", soort: "score", tekst: "Teamspirit en sociale vaardigheden", groepen: A },
-      { id: "m5", soort: "score", tekst: "Fair play, omgaan met winst en verlies", groepen: A },
-      { id: "m6", soort: "score", tekst: "Zelfstandigheid, orde en stiptheid (op tijd, materiaal in orde)", groepen: M },
-      { id: "m8", soort: "score", tekst: "Verantwoordelijkheid en initiatief", groepen: O },
-      { id: "m9", soort: "score", tekst: "Communicatie en coaching op het veld", groepen: O },
+      { id: "m1", soort: "score", tekst: "Inzet en motivatie op training", ik: "Ik doe mijn best op elke training", groepen: A },
+      { id: "m2", soort: "score", tekst: "Concentratie en omgaan met druk in de wedstrijd", ik: "Ik blijf geconcentreerd en rustig in de wedstrijd", groepen: M },
+      { id: "m3", soort: "score", tekst: "Zelfvertrouwen en doorzettingsvermogen", ik: "Ik geef niet op als het moeilijk gaat", groepen: A },
+      { id: "m4", soort: "score", tekst: "Coachbaarheid en leergierigheid", ik: "Ik luister naar de trainer en wil bijleren", groepen: A },
+      { id: "m7", soort: "score", tekst: "Teamspirit en sociale vaardigheden", ik: "Ik help mijn ploegmaats", groepen: A },
+      { id: "w1", soort: "score", tekst: "Voelt zich goed en hoort erbij in de ploeg", ik: "Ik voel me goed in de ploeg", groepen: A },
+      { id: "m5", soort: "score", tekst: "Fair play, omgaan met winst en verlies", ik: "Ik speel fair en kan tegen mijn verlies", groepen: A },
+      { id: "m6", soort: "score", tekst: "Zelfstandigheid, orde en stiptheid (op tijd, materiaal in orde)", ik: "Ik ben op tijd en heb mijn materiaal in orde", groepen: M },
+      { id: "m8", soort: "score", tekst: "Verantwoordelijkheid en initiatief", ik: "Ik neem verantwoordelijkheid en durf initiatief te nemen", groepen: O },
+      { id: "m9", soort: "score", tekst: "Communicatie en coaching op het veld", ik: "Ik praat met mijn ploegmaats en coach op het veld", groepen: O, voor: "veld" },
     ],
   },
+];
+
+// ---------------------------------------------------------------------------
+// Wat enkel de trainer invult, naast de scores.
+
+export const TRAINER_EXTRA: Rubriek[] = [
   {
     id: "posities",
     titel: "Posities",
@@ -130,6 +183,7 @@ export const TRAINER: Rubriek[] = [
         tekst: "Waar komt de speler het best tot zijn recht?",
         groepen: M,
         hint: "Tik de posities aan, de belangrijkste eerst.",
+        voor: "veld",
       },
       { id: "taken", soort: "taken", tekst: "Taken op de hoofdpositie", groepen: O },
     ],
@@ -152,54 +206,14 @@ export const TRAINER: Rubriek[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Speler (in ik-taal). `vergelijk` wijst naar de vraag van de trainer die
-// hetzelfde meet, voor de vergelijking op de fiche.
+// Wat enkel de speler invult, naast de scores.
 
-export const SPELER: Rubriek[] = [
-  {
-    id: "bal",
-    titel: "Met de bal",
-    domein: "Techniek",
-    vragen: [
-      { id: "s1", soort: "score", tekst: "Ik kan de bal goed aannemen en meenemen", groepen: A, vergelijk: "t1" },
-      { id: "s2", soort: "score", tekst: "Mijn passes komen goed aan", groepen: A, vergelijk: "t2" },
-      { id: "s3", soort: "score", tekst: "Ik durf een tegenstander uit te dagen", groepen: A, vergelijk: "t3" },
-      { id: "s4", soort: "score", tekst: "Ik werk goed af op doel", groepen: A, vergelijk: "t4" },
-      { id: "s19", soort: "score", tekst: "Ik speel met links en met rechts", groepen: M, vergelijk: "t6" },
-    ],
-  },
-  {
-    id: "ploeg",
-    titel: "In de ploeg",
-    domein: "Tactiek",
-    vragen: [
-      { id: "s20", soort: "score", tekst: "Ik speel de bal af naar een ploegmaat", groepen: J, vergelijk: "k6" },
-      { id: "s5", soort: "score", tekst: "Ik weet waar ik moet staan en loop me vrij", groepen: M, vergelijk: "k2" },
-      { id: "s6", soort: "score", tekst: "Ik schakel snel om als we de bal verliezen of winnen", groepen: O, vergelijk: "k4" },
-      { id: "s7", soort: "score", tekst: "Ik ben snel", groepen: A, vergelijk: "f1" },
-      { id: "s21", soort: "score", tekst: "Ik hou het lang vol", groepen: M, vergelijk: "f2" },
-    ],
-  },
-  {
-    id: "ikzelf",
-    titel: "Ikzelf",
-    domein: "Mentaal",
-    vragen: [
-      { id: "s8", soort: "score", tekst: "Ik doe mijn best op elke training", groepen: A, vergelijk: "m1" },
-      { id: "s9", soort: "score", tekst: "Ik blijf geconcentreerd tijdens de wedstrijd", groepen: M, vergelijk: "m2" },
-      { id: "s10", soort: "score", tekst: "Ik geef niet op als het moeilijk gaat", groepen: A, vergelijk: "m3" },
-      { id: "s11", soort: "score", tekst: "Ik luister naar de trainer", groepen: A, vergelijk: "m4" },
-      { id: "s22", soort: "score", tekst: "Ik help mijn ploegmaats", groepen: A, vergelijk: "m7" },
-      { id: "s12", soort: "score", tekst: "Ik voel me goed in de ploeg", groepen: A },
-      { id: "s17", soort: "score", tekst: "Ik ben tevreden over mijn speeltijd", groepen: O },
-      { id: "s18", soort: "score", tekst: "Ik slaap genoeg, eet gezond en rust voor een wedstrijd", groepen: O },
-    ],
-  },
+export const SPELER_EXTRA: Rubriek[] = [
   {
     id: "mijnposities",
     titel: "Mijn posities",
     vragen: [
-      { id: "pos", soort: "posities", tekst: "Op welke posities speel ik het liefst?", groepen: M, hint: "Tik aan, je liefste positie eerst." },
+      { id: "pos", soort: "posities", tekst: "Op welke posities speel ik het liefst?", groepen: M, hint: "Tik aan, je liefste positie eerst.", voor: "veld" },
       { id: "taken", soort: "taken", tekst: "Hoe doe ik het op mijn hoofdpositie?", groepen: O },
     ],
   },
@@ -220,7 +234,7 @@ export const SPELER: Rubriek[] = [
       { id: "s14", soort: "tekst", tekst: "Waar wil ik beter in worden?", groepen: A },
       { id: "s15", soort: "tekst", tekst: "Wat vind ik het leukst aan de training?", groepen: A },
       { id: "s23", soort: "tekst", tekst: "Wat vind ik het minst leuk aan de training?", groepen: A },
-      { id: "s16", soort: "tekst", tekst: "Wat zou ik graag anders zien?", groepen: M },
+      { id: "s16", soort: "tekst", tekst: "Wat zou ik graag anders zien?", groepen: M, hint: "Bv. over de training, je speeltijd of de ploeg." },
     ],
   },
 ];
@@ -272,7 +286,40 @@ export const OUDERS: Rubriek[] = [
   },
 ];
 
-export const RUBRIEKEN: Record<EvalRol, Rubriek[]> = { trainer: TRAINER, speler: SPELER, ouders: OUDERS };
+/** Alle standaardrubrieken per rol, met de teksten zoals die rol ze leest. */
+export function standaard(rol: EvalRol): Rubriek[] {
+  if (rol === "ouders") return OUDERS;
+  const scores =
+    rol === "speler"
+      ? SCORES.map((r) => ({
+          ...r,
+          titel: r.ikTitel ?? r.titel,
+          vragen: r.vragen.map((v) => (v.soort === "score" && v.ik ? { ...v, tekst: v.ik } : v)),
+        }))
+      : SCORES;
+  return [...scores, ...(rol === "trainer" ? TRAINER_EXTRA : SPELER_EXTRA)];
+}
+
+/** Oude ids van de zelfevaluatie, omgezet naar de trainersvraag die hetzelfde meet. */
+export const OUDE_SPELER_IDS: Record<string, string> = {
+  s1: "t1",
+  s2: "t2",
+  s3: "t3",
+  s4: "t4",
+  s19: "t6",
+  s20: "k6",
+  s5: "k2",
+  s6: "k4",
+  s7: "f1",
+  s21: "f2",
+  s8: "m1",
+  s9: "m2",
+  s10: "m3",
+  s11: "m4",
+  s22: "m7",
+  s12: "w1",
+  s18: "l1",
+};
 
 // ---------------------------------------------------------------------------
 // Schalen
@@ -449,6 +496,7 @@ export type Taken = { lijn: string; scores: Record<string, number> };
 
 /** Zoals de antwoorden in de database staan: per vraag-id een waarde. */
 export type Antwoorden = {
+  /** Was de speler keeper bij deze evaluatie (voor de geschiedenis). */
   keeper?: boolean;
   scores?: Record<string, number>;
   teksten?: Record<string, string>;
@@ -461,77 +509,70 @@ export type Antwoorden = {
   gesprek?: { wil: boolean; waarover?: string };
 };
 
-/** Een vraag die de trainer zelf toevoegt aan zijn evaluatie. */
-export type EigenVraag = { id: string; rol: EvalRol; soort: "score" | "tekst"; tekst: string };
+/** Oude spelersantwoorden (s1, s2, ...) omzetten naar de gedeelde ids. */
+export function metNieuweIds(rol: EvalRol, a: Antwoorden | null | undefined): Antwoorden {
+  const x = a ?? {};
+  if (rol !== "speler" || !x.scores) return x;
+  const scores: Record<string, number> = {};
+  for (const [id, w] of Object.entries(x.scores)) scores[OUDE_SPELER_IDS[id] ?? id] = w;
+  return { ...x, scores };
+}
 
 /**
- * Wat de trainer voor zijn evaluatie koos: per rol de aangevinkte vragen
- * (null = alles) en zijn eigen vragen.
+ * Een vraag die de trainer zelf toevoegt. "beide": trainer en speler, met een
+ * eigen formulering voor de speler (`ik`), zodat ook die vraag in de
+ * grafiek naast elkaar staat.
  */
-export type Instellingen = { keuze?: Partial<Record<EvalRol, string[]>> | null; eigen?: EigenVraag[] };
+export type EigenVraag = { id: string; rol: EvalRol | "beide"; soort: "score" | "tekst"; tekst: string; ik?: string };
 
-/** De rubrieken en vragen die gelden voor deze rol, groep, keeper of niet, en de keuze van de trainer. */
-export function zichtbaar(rol: EvalRol, groep: Groep, keeper = false, inst?: Instellingen): Rubriek[] {
-  const gekozen = inst?.keuze?.[rol] ? new Set(inst.keuze[rol]) : null;
-  const uit = RUBRIEKEN[rol]
-    .map((r) => ({
-      ...r,
-      vragen: r.vragen.filter(
-        (v) =>
-          v.groepen.includes(groep) &&
-          (!gekozen || gekozen.has(v.id)) &&
-          !(v.soort === "score" && v.keeper === "enkel" && !keeper) &&
-          !(v.soort === "score" && v.keeper === "niet" && keeper),
-      ),
-    }))
+/** Wat de trainer aan zijn evaluatie toevoegde. `keuze` is van vroeger en telt niet meer mee. */
+export type Instellingen = { keuze?: unknown; eigen?: EigenVraag[] };
+
+function past(v: { groepen: Groep[]; vanaf?: number; voor?: Voor }, p: Profiel, keeper: boolean): boolean {
+  return v.groepen.includes(p.groep) && (!v.vanaf || p.u >= v.vanaf) && (!v.voor || v.voor === (keeper ? "keeper" : "veld"));
+}
+
+/** Is dit profiel een keeper met een eigen evaluatie (vanaf U8)? */
+export function alsKeeper(p: Profiel): boolean {
+  return p.keeper && p.u >= KEEPER_VANAF;
+}
+
+/** De rubrieken en vragen die gelden voor deze rol en dit profiel, met de eigen vragen van de trainer erbij. */
+export function zichtbaar(rol: EvalRol, p: Profiel, inst?: Instellingen): Rubriek[] {
+  const keeper = alsKeeper(p);
+  const uit: Rubriek[] = standaard(rol)
+    .filter((r) => !r.voor || r.voor === (keeper ? "keeper" : "veld"))
+    .map((r) => ({ ...r, vragen: r.vragen.filter((v) => past(v, p, keeper)) }))
     .filter((r) => r.vragen.length > 0);
-  const eigen = (inst?.eigen ?? []).filter((v) => v.rol === rol);
+  const eigen = (inst?.eigen ?? []).filter((v) => v.rol === rol || (v.rol === "beide" && rol !== "ouders"));
   if (eigen.length) {
     uit.push({
       id: "eigen",
       titel: rol === "trainer" ? "Eigen vragen" : "Nog enkele vragen van de trainer",
-      vragen: eigen.map((v) => ({ id: v.id, soort: v.soort, tekst: v.tekst, groepen: A })),
+      vragen: eigen.map((v) => ({ id: v.id, soort: v.soort, tekst: rol === "speler" && v.rol === "beide" ? v.ik || v.tekst : v.tekst, groepen: A })),
     });
   }
   return uit;
 }
 
-/** Alle vragen die bij deze groepen passen, om aan te vinken bij het opmaken. */
-export function keuzelijst(rol: EvalRol, groepen: Groep[]): Rubriek[] {
-  return RUBRIEKEN[rol]
-    .map((r) => ({ ...r, vragen: r.vragen.filter((v) => v.groepen.some((g) => groepen.includes(g))) }))
-    .filter((r) => r.vragen.length > 0);
-}
-
 /** Wat nog ontbreekt om in te dienen: alle scores zijn verplicht, teksten niet. */
-export function ontbrekend(rol: EvalRol, groep: Groep, a: Antwoorden, inst?: Instellingen): string[] {
+export function ontbrekend(rol: EvalRol, p: Profiel, a: Antwoorden, inst?: Instellingen): string[] {
   const mist: string[] = [];
-  for (const r of zichtbaar(rol, groep, a.keeper, inst)) {
+  for (const r of zichtbaar(rol, p, inst)) {
     for (const v of r.vragen) if (v.soort === "score" && !a.scores?.[v.id]) mist.push(v.id);
   }
   return mist;
 }
 
-/** Gemiddelde score per domein (Techniek, Tactiek, ...), voor de grafiek op de fiche. */
-export function perDomein(rol: EvalRol, groep: Groep, a: Antwoorden): Record<string, number> {
-  const uit: Record<string, number> = {};
-  for (const r of zichtbaar(rol, groep, a.keeper)) {
-    if (!r.domein) continue;
-    const s = r.vragen.flatMap((v) => (v.soort === "score" && a.scores?.[v.id] ? [a.scores[v.id]] : []));
-    if (s.length) uit[r.domein] = Math.round((s.reduce((x, y) => x + y, 0) / s.length) * 10) / 10;
-  }
-  return uit;
-}
-
 /** Ruwe invoer uit een formulier opschonen tot geldige antwoorden. */
-export function schoonmaken(rol: EvalRol, groep: Groep, ruw: unknown, inst?: Instellingen): Antwoorden {
+export function schoonmaken(rol: EvalRol, p: Profiel, ruw: unknown, inst?: Instellingen): Antwoorden {
   const r = (ruw && typeof ruw === "object" ? ruw : {}) as Record<string, unknown>;
-  const keeper = rol === "trainer" && r.keeper === true;
+  const keeper = alsKeeper(p);
   const geldig = new Map<string, Vraag>();
-  for (const rub of zichtbaar(rol, groep, keeper, inst)) for (const v of rub.vragen) geldig.set(v.id, v);
+  for (const rub of zichtbaar(rol, p, inst)) for (const v of rub.vragen) geldig.set(v.id, v);
   const tekst = (x: unknown, max = 2000) => (typeof x === "string" ? x.trim().slice(0, max) : "");
   const uit: Antwoorden = {};
-  if (keeper) uit.keeper = true;
+  if (keeper && rol !== "ouders") uit.keeper = true;
   if (rol === "ouders" && r.gesprek && typeof r.gesprek === "object") {
     const g = r.gesprek as { wil?: unknown; waarover?: unknown };
     if (typeof g.wil === "boolean") {
@@ -540,7 +581,7 @@ export function schoonmaken(rol: EvalRol, groep: Groep, ruw: unknown, inst?: Ins
     }
   }
 
-  const { schaal: s } = schaal(rol, groep);
+  const { schaal: s } = schaal(rol, p.groep);
   const toegelaten = new Set(s.map((x) => x.waarde));
   const scores: Record<string, number> = {};
   for (const [id, w] of Object.entries((r.scores as Record<string, unknown>) ?? {})) {
@@ -557,13 +598,14 @@ export function schoonmaken(rol: EvalRol, groep: Groep, ruw: unknown, inst?: Ins
 
   if (geldig.has("pos") && Array.isArray(r.posities)) {
     const nrs = new Set(VELD.map((v) => v.nr));
-    const p = [...new Set(r.posities.filter((x): x is number => typeof x === "number" && nrs.has(x)))].slice(0, 4);
-    if (p.length) uit.posities = p;
+    const pos = [...new Set(r.posities.filter((x): x is number => typeof x === "number" && nrs.has(x)))].slice(0, 4);
+    if (pos.length) uit.posities = pos;
   }
 
   if (geldig.has("taken") && r.taken && typeof r.taken === "object") {
     const t = r.taken as { lijn?: unknown; scores?: Record<string, unknown> };
-    const lijn = typeof t.lijn === "string" && LIJNEN[t.lijn] ? t.lijn : undefined;
+    // Een keeper heeft altijd de taken van de keeper.
+    const lijn = keeper ? "keeper" : typeof t.lijn === "string" && LIJNEN[t.lijn] ? t.lijn : undefined;
     if (lijn) {
       const sleutels = new Set([...LIJNEN[lijn].balbezit.map((_, i) => `b${i}`), ...LIJNEN[lijn].balverlies.map((_, i) => `v${i}`)]);
       const sc: Record<string, number> = {};
@@ -577,7 +619,7 @@ export function schoonmaken(rol: EvalRol, groep: Groep, ruw: unknown, inst?: Ins
     if (w.length) uit.werkpunten = w;
   }
 
-  if (rol === "trainer" && (!inst?.keuze?.trainer || inst.keuze.trainer.includes("wp")) && Array.isArray(r.opvolging)) {
+  if (rol === "trainer" && Array.isArray(r.opvolging)) {
     const o = r.opvolging.slice(0, 3).map((x) => {
       const y = (x ?? {}) as Record<string, unknown>;
       const status = ["gehaald", "deels", "niet"].includes(y.status as string) ? (y.status as Opvolging["status"]) : "";
@@ -588,7 +630,7 @@ export function schoonmaken(rol: EvalRol, groep: Groep, ruw: unknown, inst?: Ins
 
   if (rol === "trainer") {
     const opm: Record<string, string> = {};
-    const rubrieken = new Set(zichtbaar(rol, groep, keeper, inst).filter((x) => x.opmerking).map((x) => x.id));
+    const rubrieken = new Set(zichtbaar(rol, p, inst).filter((x) => x.opmerking).map((x) => x.id));
     for (const [id, w] of Object.entries((r.opmerkingen as Record<string, unknown>) ?? {})) {
       const t = tekst(w);
       if (rubrieken.has(id) && t) opm[id] = t;

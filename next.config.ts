@@ -53,6 +53,8 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       { source: '/nieuws/artikel', destination: '/nieuws', permanent: true },
+      // Kort adres voor het overzicht van de toestemmingsformulieren (achter aanmelden).
+      { source: '/:kort(gdpr|GDPR|Gdpr)', destination: '/spelers/toestemmingen', permanent: false },
       // Een kortere verwijzing om door te geven of op een affiche te zetten.
       // Hoofdletters staan erbij omdat iemand die de link overtypt van een
       // blad niet met kleine letters bezig is; webadressen zijn hoofdletter-

@@ -12,16 +12,19 @@ import {
   gesprekVoor,
   instellingen,
   isOpen,
+  profielVan,
   ronde as leesRonde,
   vandaag,
   zorgVoorEvaluaties,
   type Ronde,
 } from "@/lib/jeugd/evaluatie";
-import { RUBRIEKEN, ontbrekend, schoonmaken, type EigenVraag, type EvalRol } from "@/lib/jeugd/vragen";
+import { KEEPER_VANAF, ontbrekend, schoonmaken, type EigenVraag, type EvalRol } from "@/lib/jeugd/vragen";
 
 const ROLLEN: EvalRol[] = ["trainer", "speler", "ouders"];
 import { seizoenNaam } from "@/lib/jeugd/spond";
 import type { Staat } from "./acties";
+import { basisUrl } from "@/lib/jeugd/url";
+import { leestVertrouwelijk, meld, vertrouwelijkeTekst } from "@/lib/jeugd/vertrouwelijk";
 
 const DATUM = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -31,7 +34,7 @@ function gesprekKeuze(form: FormData): Ronde["gesprek"] {
 }
 
 // ---------------------------------------------------------------------------
-// Evaluaties opmaken: de trainer kiest ploeg, vragen en einddatum, en verstuurt.
+// Evaluaties opmaken: de trainer kiest ploeg, vragen en einddatum, en zet ze online.
 
 function magRonde(ik: Gebruiker, r: Pick<Ronde, "ploegen">): boolean {
   return ik.beheerder || (r.ploegen.length > 0 && r.ploegen.every((p) => magPloeg(ik, p)));
@@ -47,10 +50,6 @@ async function rondeMetToegang(id: string) {
 async function inVolgorde(ploegen: string[]): Promise<string[]> {
   const { data } = await db().from("jeugd_ploegen").select("id").in("id", ploegen).order("volgorde");
   return (data ?? []).map((p) => p.id as string);
-}
-
-function volledigeKeuze(): Partial<Record<EvalRol, string[]>> {
-  return Object.fromEntries(ROLLEN.map((rol) => [rol, RUBRIEKEN[rol].flatMap((r) => r.vragen.map((v) => v.id))]));
 }
 
 export async function rondeMaken(_vorige: Staat, form: FormData): Promise<Staat> {
@@ -82,31 +81,25 @@ export async function rondeMaken(_vorige: Staat, form: FormData): Promise<Staat>
 export async function vragenBewaren(_vorige: Staat, form: FormData): Promise<Staat> {
   const t = await rondeMetToegang(String(form.get("id") ?? ""));
   if (!t) return { fout: "Geen toegang tot deze evaluatie." };
-  if (t.r.status !== "concept") return { fout: "Deze evaluatie is al verstuurd; de vragen liggen vast." };
-  let ruw: { keuze?: Record<string, unknown>; eigen?: unknown[] };
+  if (t.r.status !== "concept") return { fout: "Deze evaluatie staat al online; de vragen liggen vast." };
+  // De standaardvragen liggen vast; enkel de eigen vragen van de trainer worden bewaard.
+  let ruw: { eigen?: unknown[] };
   try {
     ruw = JSON.parse(String(form.get("instellingen") ?? "{}"));
   } catch {
-    return { fout: "De keuze kon niet gelezen worden." };
-  }
-  const keuze: Partial<Record<EvalRol, string[]>> = {};
-  for (const rol of ROLLEN) {
-    const bestaand = new Set(RUBRIEKEN[rol].flatMap((r) => r.vragen.map((v) => v.id)));
-    const lijst = ruw.keuze?.[rol];
-    keuze[rol] = Array.isArray(lijst)
-      ? [...new Set(lijst.filter((x): x is string => typeof x === "string" && bestaand.has(x)))]
-      : [...bestaand];
+    return { fout: "De vragen konden niet gelezen worden." };
   }
   const eigen: EigenVraag[] = [];
   for (const x of Array.isArray(ruw.eigen) ? ruw.eigen : []) {
     const v = (x ?? {}) as Record<string, unknown>;
-    const rol = ROLLEN.includes(v.rol as EvalRol) ? (v.rol as EvalRol) : null;
+    const rol = v.rol === "beide" || ROLLEN.includes(v.rol as EvalRol) ? (v.rol as EigenVraag["rol"]) : null;
     const tekst = typeof v.tekst === "string" ? v.tekst.trim().slice(0, 200) : "";
-    if (!rol || !tekst || eigen.filter((e) => e.rol === rol).length >= 10) continue;
+    const ik = typeof v.ik === "string" ? v.ik.trim().slice(0, 200) : "";
+    if (!rol || !tekst || eigen.length >= 20) continue;
     const id = typeof v.id === "string" && /^x[a-z0-9]{6,12}$/.test(v.id) ? v.id : `x${randomBytes(5).toString("hex")}`;
-    eigen.push({ id, rol, soort: v.soort === "tekst" ? "tekst" : "score", tekst });
+    eigen.push({ id, rol, soort: v.soort === "tekst" ? "tekst" : "score", tekst, ...(rol === "beide" && ik ? { ik } : {}) });
   }
-  const { error } = await db().from("jeugd_rondes").update({ keuze, eigen }).eq("id", t.r.id);
+  const { error } = await db().from("jeugd_rondes").update({ keuze: null, eigen }).eq("id", t.r.id);
   if (error) return { fout: `Bewaren mislukt: ${error.message}` };
   revalidatePath(`/spelers/evaluaties/${t.r.id}`, "layout");
   if (form.get("verder") === "1") redirect(`/spelers/evaluaties/${t.r.id}/overzicht`);
@@ -126,12 +119,11 @@ export async function rondeVersturen(_vorige: Staat, form: FormData): Promise<St
       open_van: vandaag(),
       open_tot: tot,
       verstuurd: new Date().toISOString(),
-      keuze: t.r.keuze ?? volledigeKeuze(),
     })
     .eq("id", t.r.id)
     .select("*")
     .single();
-  if (error) return { fout: `Versturen mislukt: ${error.message}` };
+  if (error) return { fout: `Online zetten mislukt: ${error.message}` };
   await zorgVoorEvaluaties(data as Ronde);
   revalidatePath("/spelers/evaluaties", "layout");
   redirect(`/spelers/evaluaties/${t.r.id}`);
@@ -188,6 +180,29 @@ export async function gesprekVerplichten(_vorige: Staat, form: FormData): Promis
   return { ok: aan ? "Gesprek gevraagd." : "De ouders kiezen weer zelf." };
 }
 
+/**
+ * Een speler als keeper aanduiden in deze ronde: trainer en speler krijgen dan
+ * de keepersevaluatie. Kan zolang de ronde loopt; wat al ingevuld is, blijft
+ * bewaard maar telt enkel mee als de vraag ook in de nieuwe versie staat.
+ */
+export async function keeperZetten(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisGebruiker();
+  const r = await leesRonde(String(form.get("ronde") ?? ""));
+  const spelerId = String(form.get("speler") ?? "");
+  if (!r) return { fout: "Evaluatie niet gevonden." };
+  const tr = await evaluatieVanSpeler(r.id, spelerId, "trainer");
+  if (!tr?.ploeg_id || !magPloeg(ik, tr.ploeg_id)) return { fout: "Geen toegang tot deze speler." };
+  if ((tr.u ?? 13) < KEEPER_VANAF) return { fout: `Een aparte keepersevaluatie is er pas vanaf U${KEEPER_VANAF}.` };
+  const aan = form.get("aan") === "1";
+  const lijst = new Set(r.keeper_spelers ?? []);
+  if (aan) lijst.add(spelerId);
+  else lijst.delete(spelerId);
+  const { error } = await db().from("jeugd_rondes").update({ keeper_spelers: [...lijst] }).eq("id", r.id);
+  if (error) return { fout: `Bewaren mislukt: ${error.message}` };
+  revalidatePath(`/spelers/evaluaties/${r.id}`, "layout");
+  return { ok: aan ? "Keeper." : "Veldspeler." };
+}
+
 // ---------------------------------------------------------------------------
 // Invullen door de trainer (aangemeld)
 
@@ -204,10 +219,11 @@ export async function trainerBewaren(_vorige: Staat, form: FormData): Promise<St
   const r = await leesRonde(e.ronde_id);
   if (!r) return { fout: "Evaluatie niet gevonden." };
   const inst = instellingen(r);
-  const antwoorden = schoonmaken("trainer", e.groep, ruw, inst);
+  const profiel = profielVan(e, r);
+  const antwoorden = schoonmaken("trainer", profiel, ruw, inst);
   const indienen = form.get("indienen") === "1";
   if (indienen) {
-    const mist = ontbrekend("trainer", e.groep, antwoorden, inst);
+    const mist = ontbrekend("trainer", profiel, antwoorden, inst);
     if (mist.length) return { fout: `Nog ${mist.length} ${mist.length === 1 ? "score" : "scores"} open. Die zijn rood aangeduid.` };
   }
   const { error } = await db()
@@ -268,15 +284,21 @@ export async function linkBewaren(_vorige: Staat, form: FormData): Promise<Staat
     return { fout: "De antwoorden konden niet gelezen worden." };
   }
   const inst = instellingen(r);
-  const antwoorden = schoonmaken(e.rol, e.groep, ruw, inst);
+  const profiel = profielVan(e, r);
+  const antwoorden = schoonmaken(e.rol, profiel, ruw, inst);
   const indienen = form.get("indienen") === "1";
   if (indienen) {
-    const mist = ontbrekend(e.rol, e.groep, antwoorden, inst);
+    const mist = ontbrekend(e.rol, profiel, antwoorden, inst);
     if (mist.length) return { fout: `Nog ${mist.length} ${mist.length === 1 ? "vraag" : "vragen"} open. Die zijn rood aangeduid.` };
     if (e.rol === "ouders" && gesprekVoor(r, e.speler_id) === "kiezen" && !antwoorden.gesprek)
       return { fout: "Duid nog aan of je graag een gesprek met de trainer hebt." };
   }
   const door = String(form.get("ingevuld_door") ?? "").trim().slice(0, 80) || null;
+  // Het vak enkel voor de coördinator: bij een nieuwe of gewijzigde tekst gaat er een mail
+  // en staat de opmerking weer open.
+  const oud = vertrouwelijkeTekst(e.antwoorden);
+  const nieuw = e.rol === "ouders" ? vertrouwelijkeTekst(antwoorden) : "";
+  const veranderd = nieuw !== oud;
   const { error } = await db()
     .from("jeugd_evaluaties")
     .update({
@@ -284,10 +306,40 @@ export async function linkBewaren(_vorige: Staat, form: FormData): Promise<Staat
       ingevuld_door: door,
       ingediend: indienen ? new Date().toISOString() : e.ingediend,
       bijgewerkt: new Date().toISOString(),
+      ...(veranderd ? { vertrouwelijk_afgehandeld: null, vertrouwelijk_afgehandeld_door: null } : {}),
     })
     .eq("id", e.id);
   if (error) return { fout: "Bewaren lukte niet. Probeer het opnieuw." };
+  const ingediendNa = indienen || Boolean(e.ingediend);
+  if (nieuw && ingediendNa && (veranderd || (indienen && !e.ingediend))) {
+    await meld({
+      evaluatieId: e.id,
+      spelerId: e.speler_id,
+      ploegId: e.ploeg_id,
+      ronde: r.naam,
+      door,
+      tekst: nieuw,
+      basis: await basisUrl(),
+      gewijzigd: Boolean(e.ingediend) && veranderd,
+    });
+  }
   return { ok: indienen ? "Bedankt! Je antwoorden zijn doorgestuurd." : "Tussentijds bewaard. Je kunt later verder via dezelfde link." };
+}
+
+/** De coördinator duidt een vertrouwelijke opmerking aan als afgehandeld, of zet ze terug open. */
+export async function vertrouwelijkAfhandelen(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisGebruiker();
+  if (!leestVertrouwelijk(ik)) return { fout: "Enkel voor coördinator en bestuur." };
+  const e = await evaluatie(String(form.get("id") ?? ""));
+  if (!e || e.rol !== "ouders" || (e.ploeg_id ? !magPloeg(ik, e.ploeg_id) : ik.rol !== "bestuur")) return { fout: "Geen toegang." };
+  const af = form.get("af") === "1";
+  const { error } = await db()
+    .from("jeugd_evaluaties")
+    .update(af ? { vertrouwelijk_afgehandeld: new Date().toISOString(), vertrouwelijk_afgehandeld_door: ik.naam } : { vertrouwelijk_afgehandeld: null, vertrouwelijk_afgehandeld_door: null })
+    .eq("id", e.id);
+  if (error) return { fout: `Bewaren mislukt: ${error.message}` };
+  revalidatePath("/spelers", "layout");
+  return { ok: af ? "Afgehandeld." : "Staat weer open." };
 }
 
 // ---------------------------------------------------------------------------
@@ -371,4 +423,62 @@ export async function gegevensBewaren(_vorige: Staat, form: FormData): Promise<S
   if (error) return { fout: `Bewaren mislukt: ${error.message}` };
   revalidatePath(`/spelers/speler/${t.speler.id}`);
   return { ok: "Bewaard." };
+}
+
+// ---------------------------------------------------------------------------
+// Handmatige contacten: een gsm of e-mail die niet (juist) in Spond staat.
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function gsmNummer(ruw: string): string | null {
+  const t = ruw.replace(/[\s./()-]/g, "");
+  if (!t) return null;
+  return /^\+?\d{8,15}$/.test(t) ? t : "fout";
+}
+
+export async function contactToevoegen(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisGebruiker();
+  const id = String(form.get("speler") ?? "");
+  const { data } = await db().from("jeugd_spelers").select("id, ploegen, contacten").eq("id", id).maybeSingle();
+  if (!data || !magSpeler(ik, data.ploegen as string[])) return { fout: "Geen toegang tot deze speler." };
+  const wie = form.get("wie") === "ouder" ? "ouder" : "speler";
+  const naam = String(form.get("naam") ?? "").trim().slice(0, 80);
+  const email = String(form.get("email") ?? "").trim().toLowerCase().slice(0, 120) || null;
+  const gsm = gsmNummer(String(form.get("gsm") ?? ""));
+  if (!email && !gsm) return { fout: "Vul een gsm-nummer of e-mailadres in." };
+  if (gsm === "fout") return { fout: "Dat gsm-nummer klopt niet. Bv. 0470 12 34 56 of +32470123456." };
+  if (email && !EMAIL.test(email)) return { fout: "Dat e-mailadres klopt niet." };
+  if (wie === "ouder" && !naam) return { fout: "Geef de naam van de ouder." };
+  const lijst = Array.isArray(data.contacten) ? (data.contacten as Record<string, unknown>[]) : [];
+  if (lijst.length >= 10) return { fout: "Er staan al tien contacten bij. Verwijder er eerst een." };
+  if (lijst.some((c) => (gsm && c.gsm === gsm) || (email && c.email === email))) return { fout: "Dit nummer of adres staat er al bij." };
+  const nieuw = {
+    id: randomBytes(6).toString("base64url"),
+    wie,
+    naam: wie === "ouder" ? naam : "",
+    gsm,
+    email,
+    door: ik.naam,
+    op: new Date().toISOString(),
+  };
+  const { error } = await db().from("jeugd_spelers").update({ contacten: [...lijst, nieuw] }).eq("id", id);
+  if (error) return { fout: `Bewaren mislukt: ${error.message}` };
+  revalidatePath("/spelers", "layout");
+  return { ok: "Contact toegevoegd." };
+}
+
+export async function contactVerwijderen(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisGebruiker();
+  const id = String(form.get("id") ?? "");
+  const [spelerId, contactId] = id.split(":");
+  const { data } = await db().from("jeugd_spelers").select("id, ploegen, contacten").eq("id", spelerId ?? "").maybeSingle();
+  if (!data || !magSpeler(ik, data.ploegen as string[])) return { fout: "Geen toegang tot deze speler." };
+  const lijst = Array.isArray(data.contacten) ? (data.contacten as { id: string }[]) : [];
+  const { error } = await db()
+    .from("jeugd_spelers")
+    .update({ contacten: lijst.filter((c) => c.id !== contactId) })
+    .eq("id", spelerId);
+  if (error) return { fout: `Verwijderen mislukt: ${error.message}` };
+  revalidatePath("/spelers", "layout");
+  return { ok: "Verwijderd." };
 }

@@ -1,9 +1,11 @@
 "use client";
 
+import { kopieer } from "@/lib/kopieer";
 import { useActionState, useState } from "react";
 import {
   aandachtBewaren,
   aanmelden,
+  coordinatorMailBewaren,
   gebruikerAanpassen,
   gebruikerToevoegen,
   gebruikerVerwijderen,
@@ -21,7 +23,7 @@ const knopLicht =
   "inline-flex items-center justify-center rounded-lg border border-zand-300 bg-white px-3 py-2 text-sm font-medium text-inkt-800 hover:border-inkt-600 disabled:opacity-60";
 
 function Melding({ staat }: { staat: Staat }) {
-  const [gekopieerd, setGekopieerd] = useState(false);
+  const [gekopieerd, setGekopieerd] = useState<boolean | null>(null);
   if (!staat) return null;
   if (staat.fout) return <p className="rounded-lg bg-primary-50 px-3 py-2 text-sm text-primary-800">{staat.fout}</p>;
   return (
@@ -34,10 +36,10 @@ function Melding({ staat }: { staat: Staat }) {
             type="button"
             className={knopLicht}
             onClick={() => {
-              navigator.clipboard.writeText(staat.link!).then(() => setGekopieerd(true), () => setGekopieerd(false));
+              kopieer(staat.link!).then(setGekopieerd);
             }}
           >
-            {gekopieerd ? "Gekopieerd" : "Kopieer link"}
+            {gekopieerd ? "Gekopieerd" : gekopieerd === false ? "Lukt niet, selecteer de link" : "Kopieer link"}
           </button>
         </div>
       )}
@@ -97,6 +99,34 @@ function PloegVinkjes({ ploegen, gekozen = [] }: { ploegen: PloegKeuze[]; gekoze
   );
 }
 
+const ROLLEN_UITLEG = [
+  ["trainer", "Trainer", "Ziet de aangevinkte ploegen."],
+  ["coordinator", "Coördinator", "Aangevinkte ploegen, coördinatorpagina en vertrouwelijke opmerkingen."],
+  ["bestuur", "Bestuur", "Alle ploegen, coördinatorpagina en vertrouwelijke opmerkingen."],
+] as const;
+
+function RolKeuze({ rol, setRol }: { rol: string; setRol: (r: string) => void }) {
+  return (
+    <fieldset className="grid gap-1.5">
+      <legend className="text-sm font-medium text-inkt-800">Rol</legend>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {ROLLEN_UITLEG.map(([w, t, uitleg]) => (
+          <label
+            key={w}
+            className="flex cursor-pointer items-start gap-2 rounded-lg border border-zand-300 bg-white p-2.5 text-sm has-[:checked]:border-primary-700 has-[:checked]:bg-primary-50"
+          >
+            <input type="radio" name="rol" value={w} checked={rol === w} onChange={() => setRol(w)} className="mt-0.5 accent-primary-700" />
+            <span className="grid gap-0.5">
+              <span className="font-medium text-inkt-900">{t}</span>
+              <span className="text-xs text-inkt-700">{uitleg}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export function ToevoegFormulier({ ploegen, voorstel }: { ploegen: PloegKeuze[]; voorstel?: { naam?: string; email?: string; ploegen?: string[] } }) {
   const [staat, actie, bezig] = useActionState(gebruikerToevoegen, null);
   const [rol, setRol] = useState("trainer");
@@ -112,21 +142,7 @@ export function ToevoegFormulier({ ploegen, voorstel }: { ploegen: PloegKeuze[];
           <input name="email" type="email" defaultValue={voorstel?.email} required className={veld} />
         </label>
       </div>
-      <fieldset className="grid gap-1.5">
-        <legend className="text-sm font-medium text-inkt-800">Rol</legend>
-        <div className="flex flex-wrap gap-4 text-sm">
-          {[
-            ["trainer", "Trainer"],
-            ["coordinator", "Coördinator"],
-            ["bestuur", "Bestuur (alle ploegen)"],
-          ].map(([w, t]) => (
-            <label key={w} className="flex items-center gap-1.5">
-              <input type="radio" name="rol" value={w} checked={rol === w} onChange={() => setRol(w)} className="accent-primary-700" />
-              {t}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <RolKeuze rol={rol} setRol={setRol} />
       {rol !== "bestuur" && (
         <fieldset className="grid gap-1.5">
           <legend className="text-sm font-medium text-inkt-800">Ploegen die deze persoon ziet</legend>
@@ -155,25 +171,19 @@ export function AanpasFormulier({
   const [staat, actie, bezig] = useActionState(gebruikerAanpassen, null);
   const [rol, setRol] = useState(gebruiker.rol);
   return (
-    <form action={actie} className="grid gap-2">
+    <form action={actie} className="grid gap-3">
       <input type="hidden" name="id" value={gebruiker.id} />
-      <div className="flex flex-wrap gap-4 text-sm">
-        {[
-          ["trainer", "Trainer"],
-          ["coordinator", "Coördinator"],
-          ["bestuur", "Bestuur"],
-        ].map(([w, t]) => (
-          <label key={w} className="flex items-center gap-1.5">
-            <input type="radio" name="rol" value={w} checked={rol === w} onChange={() => setRol(w)} className="accent-primary-700" />
-            {t}
-          </label>
-        ))}
-        <label className="flex items-center gap-1.5">
-          <input type="checkbox" name="beheerder" defaultChecked={gebruiker.beheerder} className="accent-primary-700" />
-          Beheerder
-        </label>
-      </div>
-      {rol !== "bestuur" && <PloegVinkjes ploegen={ploegen} gekozen={gebruiker.ploegen} />}
+      <RolKeuze rol={rol} setRol={setRol} />
+      {rol !== "bestuur" && (
+        <fieldset className="grid gap-1.5">
+          <legend className="text-sm font-medium text-inkt-800">Ploegen die deze persoon ziet</legend>
+          <PloegVinkjes ploegen={ploegen} gekozen={gebruiker.ploegen} />
+        </fieldset>
+      )}
+      <label className="flex items-center gap-2 text-sm text-inkt-800">
+        <input type="checkbox" name="beheerder" defaultChecked={gebruiker.beheerder} className="accent-primary-700" />
+        Mag ook accounts beheren (beheerder)
+      </label>
       <Melding staat={staat} />
       <div>
         <button className={knopLicht} disabled={bezig}>{bezig ? "Bewaren..." : "Bewaar"}</button>
@@ -213,6 +223,23 @@ export function VerwijderKnop({ id, naam }: { id: string; naam: string }) {
         </div>
       )}
       <Melding staat={staat} />
+    </form>
+  );
+}
+
+export function CoordinatorMailFormulier({ adres }: { adres: string }) {
+  const [staat, actie, bezig] = useActionState(coordinatorMailBewaren, null);
+  return (
+    <form action={actie} className="grid gap-2">
+      <label className="grid gap-1 text-sm font-medium text-inkt-800">
+        Mailadres van de jeugdcoördinator
+        <input name="adres" type="text" defaultValue={adres} placeholder="naam@voorbeeld.be" className={veld} />
+        <span className="text-xs font-normal text-inkt-600">Meerdere adressen? Zet er een komma tussen. Leeg laten = geen mail.</span>
+      </label>
+      <Melding staat={staat} />
+      <div>
+        <button className={knopLicht} disabled={bezig}>{bezig ? "Bewaren..." : "Bewaar"}</button>
+      </div>
     </form>
   );
 }

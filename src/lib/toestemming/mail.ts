@@ -27,7 +27,7 @@ function ontsnap(tekst: string): string {
   return tekst.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-/** De acht keuzes als tabel, met ja en nee duidelijk in kleur. */
+/** De keuzes als tabel, met ja en nee duidelijk in kleur. */
 function keuzeTabel(inzending: Inzending): string {
   const rijen = KANALEN.map((kanaal) => {
     const keuze = inzending.keuzes[kanaal.id];

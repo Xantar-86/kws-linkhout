@@ -4,15 +4,16 @@ import { useActionState, useMemo, useState } from "react";
 import {
   LIJNEN,
   TAAK_SCHAAL,
+  alsKeeper,
   lijnVanNummer,
   ontbrekend,
   schaal as schaalVoor,
   zichtbaar,
   type Antwoorden,
   type EvalRol,
-  type Groep,
   type Instellingen,
   type Opvolging,
+  type Profiel,
   type Schaal,
   type Vraag,
 } from "@/lib/jeugd/vragen";
@@ -96,7 +97,8 @@ function zetIndienen(knop: HTMLButtonElement, waarde: string) {
 
 export type FormulierProps = {
   rol: EvalRol;
-  groep: Groep;
+  /** Leeftijdsgroep, U van de ploeg en keeper of niet: bepaalt de vragen. */
+  profiel: Profiel;
   inst: Instellingen;
   start: Antwoorden;
   verborgen: Record<string, string>;
@@ -113,7 +115,9 @@ export type FormulierProps = {
 };
 
 export function EvaluatieFormulier(props: FormulierProps) {
-  const { rol, groep, inst, verborgen, alleenLezen, vorigeWerkpunten, naamVeld, gesprek } = props;
+  const { rol, profiel, inst, verborgen, alleenLezen, vorigeWerkpunten, naamVeld, gesprek } = props;
+  const groep = profiel.groep;
+  const keeper = alsKeeper(profiel) && rol !== "ouders";
   const leegActie = async () => null;
   const [staat, actie, bezig] = useActionState(props.actie ?? leegActie, null);
   const [a, setA] = useState<Antwoorden>(() => ({
@@ -125,11 +129,10 @@ export function EvaluatieFormulier(props: FormulierProps) {
   // Gecontroleerd, want React maakt gewone velden leeg na het bewaren.
   const [naam, setNaam] = useState(naamVeld?.start ?? "");
 
-  const rubrieken = useMemo(() => zichtbaar(rol, groep, a.keeper, inst), [rol, groep, a.keeper, inst]);
-  const mist = useMemo(() => new Set(ontbrekend(rol, groep, a, inst)), [rol, groep, a, inst]);
+  const rubrieken = useMemo(() => zichtbaar(rol, profiel, inst), [rol, profiel, inst]);
+  const mist = useMemo(() => new Set(ontbrekend(rol, profiel, a, inst)), [rol, profiel, a, inst]);
   const totaalScores = rubrieken.reduce((n, r) => n + r.vragen.filter((v) => v.soort === "score").length, 0);
   const { schaal, smiley } = schaalVoor(rol, groep);
-  const keeperMogelijk = rol === "trainer" && (!inst.keuze?.trainer || inst.keuze.trainer.some((id) => id.startsWith("g")));
   const wpGekozen = rubrieken.some((r) => r.vragen.some((v) => v.soort === "werkpunten"));
 
   const zet = (f: (x: Antwoorden) => Antwoorden) => setA((x) => f(x));
@@ -192,7 +195,7 @@ export function EvaluatieFormulier(props: FormulierProps) {
       );
     }
     if (v.soort === "taken") {
-      const lijn = a.taken?.lijn ?? lijnVanNummer(a.posities?.[0]);
+      const lijn = keeper ? "keeper" : (a.taken?.lijn ?? lijnVanNummer(a.posities?.[0]));
       const L = lijn ? LIJNEN[lijn] : undefined;
       const zetTaak = (k: string, w: number) =>
         zet((x) => ({ ...x, taken: { lijn: lijn!, scores: { ...(x.taken?.scores ?? {}), [k]: w } } }));
@@ -200,6 +203,7 @@ export function EvaluatieFormulier(props: FormulierProps) {
         <div key={v.id} className="grid gap-3 p-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[15px] text-inkt-900">{v.tekst}</span>
+            {!keeper && (
             <select
               value={lijn ?? ""}
               disabled={alleenLezen}
@@ -213,6 +217,7 @@ export function EvaluatieFormulier(props: FormulierProps) {
                 </option>
               ))}
             </select>
+            )}
           </div>
           {L &&
             (["balbezit", "balverlies"] as const).map((fase) => (
@@ -307,17 +312,10 @@ export function EvaluatieFormulier(props: FormulierProps) {
       <input type="hidden" name="antwoorden" value={JSON.stringify(a)} />
       <input type="hidden" name="indienen" defaultValue="0" />
 
-      {keeperMogelijk && (
-        <label className="flex w-fit items-center gap-2 rounded-lg border border-zand-300 bg-white px-3 py-2 text-sm font-medium">
-          <input
-            type="checkbox"
-            checked={Boolean(a.keeper)}
-            disabled={alleenLezen}
-            onChange={(e) => zet((x) => ({ ...x, keeper: e.target.checked }))}
-            className="accent-primary-700"
-          />
-          Deze speler is keeper (keepersvragen in plaats van afwerking en kopspel)
-        </label>
+      {keeper && (
+        <p className="w-fit rounded-lg bg-inkt-900 px-3 py-2 text-sm font-medium text-white">
+          {rol === "trainer" ? "Keepersevaluatie: keeperstechniek en keepersspel in plaats van techniek en tactiek." : "Jouw vragen als keeper."}
+        </p>
       )}
 
       {rol === "trainer" && wpGekozen && opvolging.length > 0 && (

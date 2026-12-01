@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/supabase";
-import { evaluatieVanToken, evaluatieVanSpeler, gesprekVoor, instellingen, isOpen, ronde as leesRonde } from "@/lib/jeugd/evaluatie";
+import { evaluatieVanToken, evaluatieVanSpeler, gesprekVoor, instellingen, isOpen, profielVan, ronde as leesRonde } from "@/lib/jeugd/evaluatie";
+import { Vergelijking } from "@/components/jeugd/Grafieken";
 import { EvaluatieFormulier } from "@/components/jeugd/EvaluatieFormulier";
 import { Verslag } from "@/components/jeugd/Verslag";
 import { linkBewaren } from "@/app/spelers/evaluatie-acties";
@@ -39,6 +40,7 @@ export default async function EvaluatieViaLink({ params }: { params: Promise<{ t
   const ouders = e.rol === "ouders";
   const jong = e.groep !== "oud";
   const modus = gesprekVoor(r, e.speler_id);
+  const profiel = profielVan(e, r);
 
   return (
     <div className="min-h-screen bg-zand-50 text-inkt-900">
@@ -88,14 +90,21 @@ export default async function EvaluatieViaLink({ params }: { params: Promise<{ t
                 Scores van 1 (moet nog veel groeien) tot 5 (uitstekend), voor de leeftijd van {s.voornaam}.
               </p>
             </div>
-            <Verslag rol="trainer" groep={verslag.groep} inst={inst} a={verslag.antwoorden} />
+            {e.rol === "speler" && e.ingediend ? (
+              <>
+                <Vergelijking trainer={verslag.antwoorden} speler={e.antwoorden} inst={inst} />
+                <Verslag rol="trainer" profiel={profielVan(verslag, r)} inst={inst} a={verslag.antwoorden} zonderScores />
+              </>
+            ) : (
+              <Verslag rol="trainer" profiel={profielVan(verslag, r)} inst={inst} a={verslag.antwoorden} />
+            )}
           </section>
         )}
 
         {open ? (
           <EvaluatieFormulier
             rol={e.rol}
-            groep={e.groep}
+            profiel={profiel}
             inst={inst}
             start={e.antwoorden ?? {}}
             verborgen={{ token }}

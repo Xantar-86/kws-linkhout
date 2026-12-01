@@ -29,6 +29,8 @@ export default function robots(): MetadataRoute.Robots {
           "/stabiliteitstraining",
           // Het spelersdossier van de jeugd, enkel na aanmelden.
           "/spelers",
+          // Het overzicht van alles online, enkel voor de beheerder.
+          "/alles-online",
           // Persoonlijke evaluatielinks voor spelers en ouders.
           "/evaluatie/",
           // Antwoorden van de server, geen pagina's.

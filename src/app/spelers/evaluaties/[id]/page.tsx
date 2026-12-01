@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { db } from "@/lib/supabase";
 import { magPloeg } from "@/lib/jeugd/toegang";
-import { siteFoto, type Speler } from "@/lib/jeugd/gegevens";
-import { evaluatiesVanRonde, gesprekVoor, instellingen, isOpen, status, vandaag, zorgVoorEvaluaties, type Evaluatie } from "@/lib/jeugd/evaluatie";
-import { groepVanPloeg, zichtbaar as vragenVoor, type Groep } from "@/lib/jeugd/vragen";
+import { SPELER_VELDEN, metContacten, siteFoto, type Speler } from "@/lib/jeugd/gegevens";
+import { evaluatiesVanRonde, gesprekVoor, isKeeper, isOpen, status, vandaag, zorgVoorEvaluaties, type Evaluatie } from "@/lib/jeugd/evaluatie";
+import { KEEPER_VANAF, groepVanPloeg, type Groep } from "@/lib/jeugd/vragen";
 import type { Uitnodiging } from "@/lib/jeugd/uitnodiging";
 import { basisUrl } from "@/lib/jeugd/url";
-import { GesprekVerplicht, KopieerAlles, LinkKnoppen, MailVoorbeeld, RondeAanpassen, VerwijderRonde } from "@/components/jeugd/Formulieren";
-import { gesprekVerplichten, rondeAanpassen, rondeVerwijderen } from "../../evaluatie-acties";
+import { GesprekVerplicht, KeeperKnop, LinkKnoppen, MailVoorbeeld, RondeAanpassen, VerwijderRonde } from "@/components/jeugd/Formulieren";
+import { gesprekVerplichten, keeperZetten, rondeAanpassen, rondeVerwijderen } from "../../evaluatie-acties";
 import { Kaart, Portret, datumLang } from "../../Onderdelen";
 import { Stappen, rondeVoorPagina } from "./gedeeld";
 
@@ -42,32 +42,30 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
         </Kaart>
         <div className="flex flex-wrap gap-3">
           <Link href={`/spelers/evaluaties/${id}/vragen`} className="rounded-lg bg-primary-700 px-4 py-2.5 text-sm font-semibold text-white">
-            Verder: vragen kiezen
+            Verder: vragen
           </Link>
         </div>
       </div>
     );
   }
 
-  // Spelers die sinds het versturen in Spond bijkwamen, krijgen nu ook hun links.
+  // Spelers die sinds het online zetten in Spond bijkwamen, krijgen nu ook hun links.
   if (isOpen(r)) await zorgVoorEvaluaties(r);
   const [evals, { data: spelersData }, basis] = await Promise.all([
     evaluatiesVanRonde(id),
     db()
       .from("jeugd_spelers")
-      .select("id, voornaam, achternaam, ploegen, email, gsm, ouders, extra, actief, geboortedatum")
+      .select(SPELER_VELDEN)
       .overlaps("ploegen", zichtbaar)
       .range(0, 4999),
     basisUrl(),
   ]);
-  const spelers = new Map(((spelersData ?? []) as Speler[]).map((s) => [s.id, s]));
+  const spelers = new Map((spelersData ?? []).map((rij) => { const s = metContacten(rij); return [s.id, s] as const; }));
   const perSpeler = new Map<string, Partial<Record<Evaluatie["rol"], Evaluatie>>>();
   for (const e of evals) perSpeler.set(e.speler_id, { ...perSpeler.get(e.speler_id), [e.rol]: e });
   const open = isOpen(r);
   const tot = datumLang(r.open_tot);
   const heeftAntwoorden = evals.some((e) => status(e) !== "leeg");
-  const inst = instellingen(r);
-  const vertrouwelijk = (g: Groep) => vragenVoor("ouders", g, false, inst).some((rb) => rb.vragen.some((v) => v.id === "o11"));
 
   return (
     <div className="grid gap-6">
@@ -76,7 +74,7 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
           <Link href="/spelers/evaluaties" className="text-sm text-inkt-600 hover:text-primary-700">← Evaluaties</Link>
           <h1 className="font-display text-3xl font-bold uppercase">{r.naam}</h1>
           <p className="text-sm text-inkt-700">
-            {open ? <>Open tot en met {tot}</> : r.open_tot < vandaag() ? <>Afgesloten op {tot}</> : <>Verstuurd</>}
+            {open ? <>Open tot en met {tot}</> : r.open_tot < vandaag() ? <>Afgesloten op {tot}</> : <>Online</>}
             {r.aangemaakt_door && <> · opgemaakt door {r.aangemaakt_door}</>}
             {r.gesprek === "iedereen" ? <> · gesprek met elke speler</> : <> · gesprek enkel op vraag</>}
           </p>
@@ -94,17 +92,6 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
         const opVraag = r.gesprek === "op_vraag";
         const oudersWillen = (v: Partial<Record<Evaluatie["rol"], Evaluatie>>) => Boolean(v.ouders?.ingediend && v.ouders.antwoorden?.gesprek?.wil);
         const gesprekken = rijen.filter(({ s, v }) => gesprekVoor(r, s.id) === "verplicht" || oudersWillen(v)).length;
-        const lijst = rijen
-          .map(({ s, v }) =>
-            [
-              `${s.voornaam} ${s.achternaam}`,
-              v.speler?.token ? `  speler: ${basis}/evaluatie/${v.speler.token}` : "",
-              v.ouders?.token ? `  ouders: ${basis}/evaluatie/${v.ouders.token}` : "",
-            ]
-              .filter(Boolean)
-              .join("\n"),
-          )
-          .join("\n\n");
         const ploegNaam = kort.get(ploegId) ?? "Ploeg";
         const ploegGroep = groepVanPloeg(kort.get(ploegId));
         const uitnodiging = (rol: Uitnodiging["rol"], spelerId: string, voornaam: string, token: string, groep: Groep): Uitnodiging => ({
@@ -117,7 +104,8 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
           trainer: ik.naam,
           link: `${basis}/evaluatie/${token}`,
           basis,
-          vertrouwelijk: vertrouwelijk(groep),
+          // Het vak enkel voor de coördinator staat altijd in de vragen voor de ouders.
+          vertrouwelijk: true,
           gesprek: gesprekVoor(r, spelerId),
         });
         const eerste = rijen[0];
@@ -143,10 +131,9 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
             }
           >
             {open && (
-              <div className="flex flex-wrap items-center gap-3 text-sm text-inkt-700">
-                <span>Stuur elke speler en ouder zijn eigen link. Een link werkt enkel voor die ene speler.</span>
-                <KopieerAlles tekst={lijst} label="Alle links kopiëren" />
-              </div>
+              <p className="text-sm text-inkt-700">
+                Stuur elke speler en ouder zijn eigen link met de knoppen bij de speler. Een link werkt enkel voor die ene speler.
+              </p>
             )}
             {open && <MailVoorbeeld voorbeelden={voorbeelden} />}
             <ul className="grid divide-y divide-zand-100">
@@ -176,9 +163,14 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
                           {status(v.trainer) === "leeg" ? "Invullen" : "Openen"}
                         </Link>
                       </span>
-                      {opVraag && (
-                        <GesprekVerplicht actie={gesprekVerplichten} ronde={id} speler={s.id} aan={gesprekVoor(r, s.id) === "verplicht"} />
-                      )}
+                      <span className="flex flex-wrap gap-1.5">
+                        {opVraag && (
+                          <GesprekVerplicht actie={gesprekVerplichten} ronde={id} speler={s.id} aan={gesprekVoor(r, s.id) === "verplicht"} />
+                        )}
+                        {(v.trainer?.u ?? 13) >= KEEPER_VANAF && (
+                          <KeeperKnop actie={keeperZetten} ronde={id} speler={s.id} aan={isKeeper(r, s.id)} />
+                        )}
+                      </span>
                     </div>
                     <div className="grid gap-1">
                       <span className="flex items-center gap-2 text-xs text-inkt-600">

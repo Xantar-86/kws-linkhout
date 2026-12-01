@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { db } from "@/lib/supabase";
-import { groepVanPloeg, type Antwoorden, type EigenVraag, type EvalRol, type Groep, type Instellingen } from "./vragen";
+import { groepVanPloeg, metNieuweIds, standaardU, uVanPloeg, type Antwoorden, type EigenVraag, type EvalRol, type Groep, type Instellingen, type Profiel } from "./vragen";
+import { TOON_DEMO, isDemoRonde } from "./demo";
 
 /** Evaluatierondes en de ingevulde evaluaties per speler. */
 
@@ -21,6 +22,8 @@ export type Ronde = {
   gesprek: "op_vraag" | "iedereen";
   /** Spelers waarvoor de trainer een gesprek verplicht maakt. */
   gesprek_spelers: string[];
+  /** De keepers van deze ronde: zij krijgen de keepersevaluatie. */
+  keeper_spelers: string[];
 };
 
 export type GesprekModus = "iedereen" | "kiezen" | "verplicht";
@@ -31,8 +34,17 @@ export function gesprekVoor(r: Pick<Ronde, "gesprek" | "gesprek_spelers">, spele
   return (r.gesprek_spelers ?? []).includes(spelerId) ? "verplicht" : "kiezen";
 }
 
-export function instellingen(r: Pick<Ronde, "keuze" | "eigen">): Instellingen {
-  return { keuze: r.keuze, eigen: r.eigen ?? [] };
+export function instellingen(r: Pick<Ronde, "eigen">): Instellingen {
+  return { eigen: r.eigen ?? [] };
+}
+
+export function isKeeper(r: Pick<Ronde, "keeper_spelers">, spelerId: string): boolean {
+  return (r.keeper_spelers ?? []).includes(spelerId);
+}
+
+/** Wie er geëvalueerd wordt: groep, U van de ploeg en keeper of niet. */
+export function profielVan(e: Pick<Evaluatie, "groep" | "u" | "speler_id">, r: Pick<Ronde, "keeper_spelers">): Profiel {
+  return { groep: e.groep, u: e.u ?? standaardU(e.groep), keeper: isKeeper(r, e.speler_id) };
 }
 
 export type Evaluatie = {
@@ -42,6 +54,8 @@ export type Evaluatie = {
   rol: EvalRol;
   ploeg_id: string | null;
   groep: Groep;
+  /** De U van de ploeg toen de evaluatie aangemaakt werd. */
+  u: number | null;
   token: string | null;
   antwoorden: Antwoorden;
   ingevuld_door: string | null;
@@ -51,9 +65,15 @@ export type Evaluatie = {
   bijgewerkt: string;
 };
 
-const RONDE_VELDEN = "id, naam, seizoen, open_van, open_tot, ploegen, aangemaakt_door, aangemaakt, status, keuze, eigen, verstuurd, gesprek, gesprek_spelers";
+const RONDE_VELDEN = "id, naam, seizoen, open_van, open_tot, ploegen, aangemaakt_door, aangemaakt, status, keuze, eigen, verstuurd, gesprek, gesprek_spelers, keeper_spelers";
 const EVAL_VELDEN =
-  "id, ronde_id, speler_id, rol, ploeg_id, groep, token, antwoorden, ingevuld_door, ingediend, besproken_op, vrijgegeven, bijgewerkt";
+  "id, ronde_id, speler_id, rol, ploeg_id, groep, u, token, antwoorden, ingevuld_door, ingediend, besproken_op, vrijgegeven, bijgewerkt";
+
+/** Een rij uit de database, met oude spelersantwoorden omgezet naar de gedeelde ids. */
+function rij(x: unknown): Evaluatie {
+  const e = x as Evaluatie;
+  return { ...e, antwoorden: metNieuweIds(e.rol, e.antwoorden) };
+}
 
 function fout(error: { message: string } | null, wat: string) {
   if (error) throw new Error(`${wat}: ${error.message}`);
@@ -73,7 +93,7 @@ export function isOpen(r: Pick<Ronde, "status" | "open_van" | "open_tot">): bool
 export async function rondes(): Promise<Ronde[]> {
   const { data, error } = await db().from("jeugd_rondes").select(RONDE_VELDEN).order("aangemaakt", { ascending: false });
   fout(error, "Rondes");
-  return (data ?? []) as Ronde[];
+  return ((data ?? []) as Ronde[]).filter((r) => TOON_DEMO || !isDemoRonde(r));
 }
 
 export async function ronde(id: string): Promise<Ronde | null> {
@@ -104,6 +124,7 @@ export async function zorgVoorEvaluaties(r: Ronde, enkelPloeg?: string): Promise
     // Speelt iemand in twee ploegen van de ronde, dan telt de jongste (de eerste in volgorde).
     const ploeg = ploegIds.find((p) => s.ploegen.includes(p)) ?? s.ploegen[0];
     const groep = groepVanPloeg(kort.get(ploeg));
+    const u = uVanPloeg(kort.get(ploeg));
     for (const rol of ["trainer", "speler", "ouders"] as const) {
       if (heeft.has(`${s.id}:${rol}`)) continue;
       nieuw.push({
@@ -112,6 +133,7 @@ export async function zorgVoorEvaluaties(r: Ronde, enkelPloeg?: string): Promise
         rol,
         ploeg_id: ploeg,
         groep,
+        u,
         token: rol === "trainer" ? null : randomBytes(16).toString("base64url"),
       });
     }
@@ -127,14 +149,14 @@ export async function evaluatiesVanRonde(rondeId: string, ploegId?: string): Pro
   if (ploegId) q = q.eq("ploeg_id", ploegId);
   const { data, error } = await q.range(0, 9999);
   fout(error, "Evaluaties");
-  return (data ?? []) as Evaluatie[];
+  return (data ?? []).map(rij);
 }
 
 export async function evaluatie(id: string): Promise<Evaluatie | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const { data, error } = await db().from("jeugd_evaluaties").select(EVAL_VELDEN).eq("id", id).maybeSingle();
   fout(error, "Evaluatie");
-  return data as Evaluatie | null;
+  return data ? rij(data) : null;
 }
 
 export async function evaluatieVanSpeler(rondeId: string, spelerId: string, rol: EvalRol): Promise<Evaluatie | null> {
@@ -146,21 +168,21 @@ export async function evaluatieVanSpeler(rondeId: string, spelerId: string, rol:
     .eq("rol", rol)
     .maybeSingle();
   fout(error, "Evaluatie");
-  return data as Evaluatie | null;
+  return data ? rij(data) : null;
 }
 
 export async function evaluatieVanToken(token: string): Promise<Evaluatie | null> {
   if (!/^[A-Za-z0-9_-]{16,40}$/.test(token)) return null;
   const { data, error } = await db().from("jeugd_evaluaties").select(EVAL_VELDEN).eq("token", token).maybeSingle();
   fout(error, "Evaluatie");
-  return data as Evaluatie | null;
+  return data ? rij(data) : null;
 }
 
 /** Alle evaluaties van een speler, met hun ronde, oudste ronde eerst. */
 export async function evaluatiesVanSpeler(spelerId: string): Promise<{ ronde: Ronde; trainer?: Evaluatie; speler?: Evaluatie; ouders?: Evaluatie }[]> {
   const { data, error } = await db().from("jeugd_evaluaties").select(EVAL_VELDEN).eq("speler_id", spelerId);
   fout(error, "Evaluaties speler");
-  const lijst = (data ?? []) as Evaluatie[];
+  const lijst = (data ?? []).map(rij);
   if (!lijst.length) return [];
   const ids = [...new Set(lijst.map((e) => e.ronde_id))];
   const { data: r, error: e2 } = await db().from("jeugd_rondes").select(RONDE_VELDEN).in("id", ids);

@@ -15,7 +15,7 @@ import {
  *
  * We vullen het echte clubdocument in, niet een nabouw: het staat als
  * formulier met benoemde velden in public/Docs/gdpr/ en daar zitten vier
- * tekstvakken, acht ja/nee-radiogroepen en drie handtekeningvakken in.
+ * tekstvakken, negen ja/nee-radiogroepen en drie handtekeningvakken in.
  *
  * Na het invullen vlakken we het document af. Daarna is er geen formulier meer
  * en kan niemand de antwoorden nog aanpassen zonder dat het opvalt, wat voor
@@ -168,7 +168,7 @@ export async function maakFormulier(
   form.getTextField("Ploeg").setText(inzending.ploeg.trim());
   form.getTextField("Trainer of afgevaardigde").setText((inzending.afgevaardigde ?? "").trim());
 
-  // Deel 3: de acht kanalen. Elke lijn heeft een uitdrukkelijke keuze.
+  // Deel 3: de kanalen. Elke lijn heeft een uitdrukkelijke keuze.
   for (const kanaal of KANALEN) {
     const keuze = inzending.keuzes[kanaal.id];
     if (keuze !== "Ja" && keuze !== "Nee") continue;

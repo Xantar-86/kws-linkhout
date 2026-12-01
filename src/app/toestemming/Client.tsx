@@ -28,7 +28,7 @@ import { teams } from "@/lib/teams";
  * Het toestemmingsformulier zoals de ouder het op zijn telefoon invult.
  *
  * De opbouw volgt het papieren document deel voor deel, zodat wie het blad al
- * gezien heeft niet moet zoeken. De acht keuzes uit deel 3 staan elk apart met
+ * gezien heeft niet moet zoeken. De keuzes uit deel 3 staan elk apart met
  * een uitdrukkelijke ja en nee: vooraf aangevinkt staan mag niet, dan is het
  * geen vrije toestemming.
  *
@@ -111,12 +111,16 @@ const INVOER =
   "w-full rounded-xl border border-zand-300 bg-white px-3.5 py-2.5 text-base text-inkt-900 " +
   "outline-none transition placeholder:text-slate-400 focus:border-primary focus:ring-2 focus:ring-primary/20";
 
-export default function ToestemmingClient() {
-  const [speler, setSpeler] = useState("");
+/** Wat een persoonlijke link al invult (zie page.tsx). */
+export type Vooraf = { speler: string; ploeg: string; token: string };
+
+export default function ToestemmingClient({ vooraf }: { vooraf?: Vooraf | null }) {
+  const startPloeg = vooraf?.ploeg && PLOEGEN.some((p) => p.naam === vooraf.ploeg) ? vooraf.ploeg : "";
+  const [speler, setSpeler] = useState(vooraf?.speler ?? "");
   const [geboortedatum, setGeboortedatum] = useState("");
-  const [ploegKeuze, setPloegKeuze] = useState("");
+  const [ploegKeuze, setPloegKeuze] = useState(startPloeg);
   const [anderePloeg, setAnderePloeg] = useState("");
-  const [afgevaardigde, setAfgevaardigde] = useState("");
+  const [afgevaardigde, setAfgevaardigde] = useState(PLOEGEN.find((p) => p.naam === startPloeg)?.trainer ?? "");
   const [keuzes, setKeuzes] = useState<Record<string, Keuze>>({});
   const [ouder1Naam, setOuder1Naam] = useState("");
   const [ouder1Hand, setOuder1Hand] = useState("");
@@ -186,7 +190,7 @@ export default function ToestemmingClient() {
       const antwoord = await fetch("/api/toestemming", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...inzending, website: honeypot }),
+        body: JSON.stringify({ ...inzending, website: honeypot, voor: vooraf?.token }),
       });
       const gegevens = (await antwoord.json()) as {
         ok: boolean;

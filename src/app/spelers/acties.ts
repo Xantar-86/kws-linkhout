@@ -19,6 +19,7 @@ import {
   type Rol,
 } from "@/lib/jeugd/toegang";
 import { spondAanmelding, synchroniseer } from "@/lib/jeugd/spond";
+import { adressen, zetCoordinatorMail } from "@/lib/jeugd/vertrouwelijk";
 
 export type Staat = { fout?: string; ok?: string; link?: string } | null;
 
@@ -160,6 +161,21 @@ export async function nuSynchroniseren(_vorige: Staat, form: FormData): Promise<
   } catch (e) {
     return { fout: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/** Naar welk adres de melding over een vertrouwelijke opmerking van ouders gaat. */
+export async function coordinatorMailBewaren(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisBeheerder();
+  const ruw = String(form.get("adres") ?? "").trim();
+  const lijst = adressen(ruw);
+  if (ruw && !lijst.length) return { fout: "Dat is geen geldig e-mailadres." };
+  try {
+    await zetCoordinatorMail(lijst.join(", "), ik.naam);
+  } catch (e) {
+    return { fout: `Bewaren mislukt: ${e instanceof Error ? e.message : String(e)}` };
+  }
+  revalidatePath("/spelers/beheer");
+  return { ok: lijst.length ? `Meldingen gaan naar ${lijst.join(", ")}.` : "Er gaan geen meldingen meer per mail." };
 }
 
 // ---------------------------------------------------------------------------

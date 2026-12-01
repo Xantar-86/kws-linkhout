@@ -25,10 +25,11 @@ export default async function VragenKiezen({ params }: { params: Promise<{ id: s
         <VerwijderRonde actie={rondeVerwijderen} id={id} metAntwoorden={false} />
       </div>
       <p className="max-w-3xl text-sm text-inkt-700">
-        Alle vragen die bij deze leeftijd passen, staan aangevinkt. Vink af wat je niet wilt gebruiken en voeg gerust eigen
-        vragen toe. Daarna zie je in het overzicht precies wat de spelers en ouders te zien krijgen.
+        Dit zijn de standaardvragen van de club voor deze leeftijd. Ze liggen vast, zodat elke evaluatie te vergelijken is met de
+        vorige en met die van andere ploegen. Je kan wel eigen vragen toevoegen. Daarna zie je in het overzicht precies wat de
+        spelers en ouders te zien krijgen.
       </p>
-      <VragenKiezer rondeId={id} groepen={groepen} start={{ keuze: r.keuze, eigen: r.eigen ?? [] }} actie={vragenBewaren} />
+      <VragenKiezer rondeId={id} groepen={groepen} start={{ eigen: r.eigen ?? [] }} actie={vragenBewaren} />
     </div>
   );
 }

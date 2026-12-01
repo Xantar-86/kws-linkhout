@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { maakFormulier } from "@/lib/toestemming/pdf";
 import { stuurToestemmingMail } from "@/lib/toestemming/mail";
 import { bewaarInWachtrij, ruimOudeOp } from "@/lib/toestemming/opslag";
+import { bewaarOnline } from "@/lib/jeugd/toestemming";
 import { controleer, mapnaam, type Inzending } from "@/lib/toestemming/velden";
 
 /**
@@ -12,7 +13,9 @@ import { controleer, mapnaam, type Inzending } from "@/lib/toestemming/velden";
  *  1. nakijken of de inzending volledig is;
  *  2. het clubdocument invullen en afvlakken (lib/toestemming/pdf.ts);
  *  3. de pdf naar de club mailen, en naar de ouder als die een adres gaf;
- *  4. de pdf versleuteld in de wachtrij zetten voor de mappenwachter op de pc.
+ *  4. de pdf versleuteld in de wachtrij zetten voor de mappenwachter op de pc;
+ *  5. de pdf en de keuzes bijhouden in het spelersdossier, gekoppeld aan de
+ *     speler (via de persoonlijke link, of op naam en geboortedatum).
  *
  * Stap 3 en 4 zijn allebei een aflevering. Lukt er één, dan is het formulier
  * niet verloren, en dat zeggen we ook zo terug.
@@ -46,9 +49,9 @@ function teSnel(ip: string): boolean {
 export async function POST(request: NextRequest) {
   const ip = (request.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "onbekend";
 
-  let body: (Partial<Inzending> & { website?: string }) | null = null;
+  let body: (Partial<Inzending> & { website?: string; voor?: string }) | null = null;
   try {
-    body = (await request.json()) as Partial<Inzending> & { website?: string };
+    body = (await request.json()) as Partial<Inzending> & { website?: string; voor?: string };
   } catch {
     return NextResponse.json({ ok: false, klachten: ["Onleesbare aanvraag."] }, { status: 400 });
   }
@@ -95,7 +98,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const [mail, wachtrij] = await Promise.all([
+  const [mail, wachtrij, dossier] = await Promise.all([
     stuurToestemmingMail({
       inzending,
       pdf: pdf.bytes,
@@ -111,12 +114,21 @@ export async function POST(request: NextRequest) {
       aangemaakt: op.toISOString(),
       pdf: Buffer.from(pdf.bytes).toString("base64"),
     }),
+    bewaarOnline({
+      inzending,
+      pdf: pdf.bytes,
+      bestandsnaam: pdf.bestandsnaam,
+      kenmerk,
+      op,
+      token: typeof body.voor === "string" ? body.voor : null,
+    }),
   ]);
 
   if (!mail.ok) console.error("[toestemming] mailen mislukt:", mail.fout);
   if (!wachtrij.ok) console.error("[toestemming] wachtrij mislukt:", wachtrij.fout);
+  if (!dossier.ok) console.error("[toestemming] dossier mislukt:", dossier.fout);
 
-  if (!mail.ok && !wachtrij.ok) {
+  if (!mail.ok && !wachtrij.ok && !dossier.ok) {
     return NextResponse.json(
       {
         ok: false,
@@ -137,5 +149,6 @@ export async function POST(request: NextRequest) {
     gemaild: mail.ok,
     kopieNaarOuder: Boolean(mail.naarOuder),
     inWachtrij: wachtrij.ok,
+    inDossier: dossier.ok,
   });
 }

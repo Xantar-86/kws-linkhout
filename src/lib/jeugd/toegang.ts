@@ -71,6 +71,53 @@ export async function wisSessie() {
   (await cookies()).delete({ name: KOEKJE, path: "/spelers" });
 }
 
+// ---------------------------------------------------------------------------
+// "Alles online" (/alles-online) staat los van het spelersdossier en is enkel
+// voor de beheerder. Een eigen koekje, enkel geldig op dat pad, en met een
+// andere handtekening: het koekje van het spelersdossier werkt hier niet.
+
+const BEHEER_KOEKJE = "kws_beheer";
+export const BEHEER_PAD = "/alles-online";
+const BEHEER_DAGEN = 7;
+
+function beheerHandtekening(inhoud: string): string {
+  return handtekening(`alles-online|${inhoud}`);
+}
+
+export async function zetBeheerSessie(g: Pick<Gebruiker, "id" | "sessie_versie">) {
+  const tot = Date.now() + BEHEER_DAGEN * 864e5;
+  const inhoud = `${g.id}.${g.sessie_versie}.${tot}`;
+  (await cookies()).set(BEHEER_KOEKJE, `${inhoud}.${beheerHandtekening(inhoud)}`, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: BEHEER_PAD,
+    maxAge: BEHEER_DAGEN * 86400,
+  });
+}
+
+export async function wisBeheerSessie() {
+  (await cookies()).delete({ name: BEHEER_KOEKJE, path: BEHEER_PAD });
+}
+
+/** De aangemelde beheerder op /alles-online, of null. */
+export async function huidigeBeheerder(): Promise<Gebruiker | null> {
+  const waarde = (await cookies()).get(BEHEER_KOEKJE)?.value;
+  if (!waarde) return null;
+  const delen = waarde.split(".");
+  if (delen.length !== 4) return null;
+  const [id, versie, tot, sig] = delen;
+  if (!zelfde(sig, beheerHandtekening(`${id}.${versie}.${tot}`))) return null;
+  if (Number(tot) < Date.now()) return null;
+  const { data } = await db()
+    .from("jeugd_gebruikers")
+    .select("id, naam, email, rol, ploegen, beheerder, sessie_versie")
+    .eq("id", id)
+    .maybeSingle();
+  if (!data || !data.beheerder || data.sessie_versie !== Number(versie)) return null;
+  return data as Gebruiker;
+}
+
 /** De aangemelde gebruiker, of null. */
 export async function huidigeGebruiker(): Promise<Gebruiker | null> {
   const waarde = (await cookies()).get(KOEKJE)?.value;

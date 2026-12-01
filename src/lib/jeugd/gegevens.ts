@@ -3,20 +3,29 @@ import { spelers as siteFotos } from "@/lib/spelers";
 import { KERNEN, type Kernspeler } from "@/lib/kernen";
 import { seizoensbegin } from "./spond";
 import { magPloeg, type Gebruiker } from "./toegang";
+import { TOON_DEMO, isDemo } from "./demo";
 
 /** Alles wat de pagina's van het spelersdossier uit de database lezen. */
 
 export type Ploeg = { id: string; naam: string; kort: string; volgorde: number };
-export type Ouder = { naam: string; email: string | null; gsm: string | null };
+export type Ouder = { naam: string; email: string | null; gsm: string | null; handmatig?: boolean };
+/** Een contact dat iemand zelf toevoegde op de fiche. De Spond-sync raakt die niet aan. */
+export type Contact = { id: string; wie: "speler" | "ouder"; naam: string; gsm: string | null; email: string | null; door: string; op: string };
 export type Speler = {
   id: string;
   voornaam: string;
   achternaam: string;
   geboortedatum: string | null;
   ploegen: string[];
+  /** Uit Spond, of anders het eerste handmatige contact van de speler zelf. */
   email: string | null;
   gsm: string | null;
+  /** De ouders uit Spond, met daarachter de handmatig toegevoegde. */
   ouders: Ouder[];
+  /** De handmatige contacten zelf, om te tonen en te verwijderen. */
+  contacten: Contact[];
+  /** Wat Spond zelf heeft voor de speler, los van de handmatige contacten. */
+  spond: { email: string | null; gsm: string | null };
   extra: Record<string, unknown>;
   actief: boolean;
 };
@@ -35,14 +44,35 @@ export async function ploegen(): Promise<Ploeg[]> {
     .order("volgorde")
     .order("kort");
   fout(error, "Ploegen");
-  return (data ?? []) as Ploeg[];
+  return ((data ?? []) as Ploeg[]).filter((p) => TOON_DEMO || !isDemo(p.id));
 }
 
 export async function zichtbarePloegen(g: Gebruiker): Promise<Ploeg[]> {
   return (await ploegen()).filter((p) => magPloeg(g, p.id));
 }
 
-const SPELER_VELDEN = "id, voornaam, achternaam, geboortedatum, ploegen, email, gsm, ouders, extra, actief";
+export const SPELER_VELDEN = "id, voornaam, achternaam, geboortedatum, ploegen, email, gsm, ouders, contacten, extra, actief";
+
+/**
+ * Spond-gegevens en handmatige contacten samen: wie een link verstuurt, ziet
+ * zo meteen ook de nummers en adressen die iemand op de fiche toevoegde.
+ */
+export function metContacten(rij: Record<string, unknown>): Speler {
+  const r = rij as Omit<Speler, "contacten" | "spond"> & { contacten?: Contact[] | null };
+  const contacten = Array.isArray(r.contacten) ? r.contacten : [];
+  const zelf = contacten.filter((c) => c.wie === "speler");
+  return {
+    ...r,
+    ouders: [
+      ...(r.ouders ?? []),
+      ...contacten.filter((c) => c.wie === "ouder").map((c) => ({ naam: c.naam, email: c.email, gsm: c.gsm, handmatig: true })),
+    ],
+    email: r.email ?? zelf.find((c) => c.email)?.email ?? null,
+    gsm: r.gsm ?? zelf.find((c) => c.gsm)?.gsm ?? null,
+    contacten,
+    spond: { email: r.email ?? null, gsm: r.gsm ?? null },
+  };
+}
 
 export async function spelersVanPloeg(ploegId: string): Promise<Speler[]> {
   const { data, error } = await db()
@@ -53,13 +83,13 @@ export async function spelersVanPloeg(ploegId: string): Promise<Speler[]> {
     .order("voornaam")
     .order("achternaam");
   fout(error, "Spelers");
-  return (data ?? []) as Speler[];
+  return (data ?? []).map(metContacten);
 }
 
 export async function speler(id: string): Promise<Speler | null> {
   const { data, error } = await db().from("jeugd_spelers").select(SPELER_VELDEN).eq("id", id).maybeSingle();
   fout(error, "Speler");
-  return data as Speler | null;
+  return data ? metContacten(data) : null;
 }
 
 export async function aantalSpelersPerPloeg(): Promise<Map<string, number>> {
@@ -103,9 +133,14 @@ function leeg(): Aanwezigheid {
   };
 }
 
-/** Aanwezigheid per speler in een periode. */
+/**
+ * Aanwezigheid per speler in een periode. Wie in hetzelfde weekend (of op
+ * dezelfde dag) door twee ploegen uitgenodigd is, kan maar bij een ploeg
+ * zijn: was hij bij de ene, dan telt de andere niet mee als afwezig, en
+ * was hij bij geen van beide, dan telt dat maar een keer.
+ */
 export async function aanwezigheid(van: Date, tot: Date, spelerIds?: string[]): Promise<Map<string, Aanwezigheid>> {
-  const { data, error } = await db().rpc("jeugd_aanwezigheid", {
+  const { data, error } = await db().rpc("jeugd_aanwezigheid_v2", {
     van: van.toISOString(),
     tot: tot.toISOString(),
     spelers: spelerIds ?? null,
@@ -137,6 +172,10 @@ export type RecenteActiviteit = {
   start: string;
   tegenstander: string | null;
   status: "komt" | "komt_niet" | "geen_antwoord";
+  /** Telt deze uitnodiging mee voor het percentage? */
+  telt: boolean;
+  /** De ploeg(en) waar hij op dat moment wel bij was. */
+  elders: string[];
 };
 
 export async function recenteActiviteiten(spelerId: string, aantal = 15): Promise<RecenteActiviteit[]> {
@@ -150,9 +189,21 @@ export async function recenteActiviteiten(spelerId: string, aantal = 15): Promis
     .limit(aantal);
   fout(error, "Recente activiteiten");
   type Rij = Omit<RecenteActiviteit, "status"> & { jeugd_aanwezigheden: { status: RecenteActiviteit["status"] }[] };
-  return ((data ?? []) as unknown as Rij[]).map(({ jeugd_aanwezigheden, ...a }) => ({
+  const rijen = (data ?? []) as unknown as Rij[];
+  const telling = new Map<string, { telt: boolean; elders: string[] | null }>();
+  if (rijen.length) {
+    const vroegste = rijen[rijen.length - 1].start;
+    // Een dag ruimer, zodat een weekend dat net begint mee vergeleken wordt.
+    const van = new Date(new Date(vroegste).getTime() - 3 * 86400000);
+    const { data: t, error: e } = await db().rpc("jeugd_aanwezigheid_rijen", { van: van.toISOString(), tot: new Date().toISOString(), spelers: [spelerId] });
+    fout(e, "Wat meetelt");
+    for (const r of (t ?? []) as { activiteit_id: string; telt: boolean; elders: string[] | null }[]) telling.set(r.activiteit_id, r);
+  }
+  return rijen.map(({ jeugd_aanwezigheden, ...a }) => ({
     ...a,
     status: jeugd_aanwezigheden[0]?.status ?? "geen_antwoord",
+    telt: telling.get(a.id)?.telt ?? true,
+    elders: telling.get(a.id)?.elders ?? [],
   }));
 }
 

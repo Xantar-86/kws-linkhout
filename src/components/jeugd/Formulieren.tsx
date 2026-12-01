@@ -1,5 +1,6 @@
 "use client";
 
+import { kopieer } from "@/lib/kopieer";
 import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { maakUitnodiging, type Uitnodiging } from "@/lib/jeugd/uitnodiging";
 
@@ -83,7 +84,7 @@ export function NieuweRonde({ actie, ploegen, voorstelNaam, voorstelTot }: { act
       <GesprekKeuze />
       <Melding staat={staat} />
       <div>
-        <button className={knop} disabled={bezig}>{bezig ? "Even geduld..." : "Verder: vragen kiezen"}</button>
+        <button className={knop} disabled={bezig}>{bezig ? "Even geduld..." : "Verder: vragen"}</button>
       </div>
     </form>
   );
@@ -150,13 +151,13 @@ export function Versturen({ actie, id, tot, aantal }: { actie: Actie; id: string
       <Melding staat={staat} />
       {zeker ? (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm">Na het versturen liggen de vragen vast. Klaar?</span>
-          <button className={knop} disabled={bezig}>{bezig ? "Bezig..." : `Ja, maak de links voor ${aantal} spelers`}</button>
+          <span className="text-sm">Zodra de evaluatie online staat, liggen de vragen vast. Er vertrekt niets: je stuurt de links daarna zelf door. Klaar?</span>
+          <button className={knop} disabled={bezig}>{bezig ? "Bezig..." : `Ja, zet online en maak de links voor ${aantal} spelers`}</button>
           <button type="button" className={knopLicht} onClick={() => setZeker(false)}>Nee, nog aanpassen</button>
         </div>
       ) : (
         <div>
-          <button type="button" className={knop} onClick={() => setZeker(true)}>Versturen naar de spelers</button>
+          <button type="button" className={knop} onClick={() => setZeker(true)}>Online zetten</button>
         </div>
       )}
     </form>
@@ -239,6 +240,28 @@ export function Besproken({
   );
 }
 
+/** De coördinator duidt een vertrouwelijke opmerking aan als afgehandeld, of zet ze terug open. */
+export function Afhandelen({ actie, id, af }: { actie: Actie; id: string; af: boolean }) {
+  const [staat, verstuur, bezig] = useActionState(actie, null);
+  return (
+    <form action={verstuur} className="grid gap-1">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="af" value={af ? "0" : "1"} />
+      <button
+        disabled={bezig}
+        className={
+          af
+            ? "w-fit text-sm font-medium text-primary-700 hover:underline disabled:opacity-60"
+            : "inline-flex w-fit items-center gap-1.5 rounded-lg bg-inkt-900 px-3 py-2 text-sm font-semibold text-white hover:bg-inkt-800 disabled:opacity-60"
+        }
+      >
+        {af ? "Terug openzetten" : bezig ? "Bewaren..." : "✓ Afgehandeld"}
+      </button>
+      {staat?.fout && <span className="text-xs text-primary-800">{staat.fout}</span>}
+    </form>
+  );
+}
+
 /**
  * De trainer maakt een gesprek verplicht voor een speler, of laat de ouders
  * weer zelf kiezen.
@@ -304,7 +327,7 @@ export function LinkKnoppen({
   ontvangers: { naam: string; gsm: string | null; email: string | null }[];
   uitnodiging: Uitnodiging;
 }) {
-  const [gekopieerd, setGekopieerd] = useState(false);
+  const [gekopieerd, setGekopieerd] = useState<boolean | null>(null);
   const [plakken, setPlakken] = useState(false);
   const tekst = `${bericht}\n${link}`;
   const wa = (gsm: string) => `https://wa.me/${gsm.replace(/[^\d]/g, "").replace(/^0/, "32")}?text=${encodeURIComponent(tekst)}`;
@@ -314,10 +337,10 @@ export function LinkKnoppen({
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
-          onClick={() => navigator.clipboard.writeText(tekst).then(() => setGekopieerd(true), () => setGekopieerd(false))}
+          onClick={() => kopieer(tekst).then(setGekopieerd)}
           className="rounded-md border border-zand-300 bg-white px-2 py-1 text-xs font-medium hover:border-inkt-600"
         >
-          {gekopieerd ? "Gekopieerd" : "Kopieer"}
+          {gekopieerd ? "Gekopieerd" : gekopieerd === false ? "Lukt niet" : "Kopieer"}
         </button>
         {ontvangers.map((o, i) => (
           <span key={i} className="inline-flex gap-1">
@@ -414,14 +437,14 @@ export function MailVoorbeeld({ voorbeelden }: { voorbeelden: { label: string; u
 }
 
 export function KopieerAlles({ tekst, label }: { tekst: string; label: string }) {
-  const [klaar, setKlaar] = useState(false);
+  const [klaar, setKlaar] = useState<boolean | null>(null);
   return (
     <button
       type="button"
-      onClick={() => navigator.clipboard.writeText(tekst).then(() => setKlaar(true), () => setKlaar(false))}
+      onClick={() => kopieer(tekst).then(setKlaar)}
       className={knopLicht}
     >
-      {klaar ? "Gekopieerd" : label}
+      {klaar ? "Gekopieerd" : klaar === false ? "Kopiëren lukt niet" : label}
     </button>
   );
 }
@@ -562,5 +585,83 @@ export function GegevensAanpassen({
         </div>
       </form>
     </details>
+  );
+}
+
+/** Een gsm of e-mail toevoegen die niet (juist) in Spond staat. */
+export function ContactToevoegen({ actie, spelerId }: { actie: Actie; spelerId: string }) {
+  const [staat, verstuur, bezig] = useActionState(actie, null);
+  const [wie, setWie] = useState<"speler" | "ouder">("ouder");
+  const [sleutel, setSleutel] = useState(0);
+  return (
+    <details className="group">
+      <summary className="cursor-pointer text-sm font-medium text-primary-700">Gsm of e-mail toevoegen</summary>
+      <form
+        key={sleutel}
+        action={async (f) => {
+          await verstuur(f);
+          setSleutel((k) => k + 1);
+        }}
+        className="mt-3 grid gap-3 rounded-lg bg-zand-50 p-3"
+      >
+        <input type="hidden" name="speler" value={spelerId} />
+        <div className="flex flex-wrap gap-3 text-sm">
+          {(
+            [
+              ["ouder", "Van een ouder"],
+              ["speler", "Van de speler zelf"],
+            ] as const
+          ).map(([w, label]) => (
+            <label key={w} className="flex items-center gap-1.5">
+              <input type="radio" name="wie" value={w} checked={wie === w} onChange={() => setWie(w)} className="accent-primary-700" />
+              {label}
+            </label>
+          ))}
+        </div>
+        {wie === "ouder" && (
+          <label className="grid gap-1 text-sm text-inkt-800">
+            Naam van de ouder
+            <input name="naam" maxLength={80} className={veld} placeholder="Bv. mama Sofie" />
+          </label>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm text-inkt-800">
+            Gsm
+            <input name="gsm" type="tel" inputMode="tel" maxLength={20} className={veld} placeholder="0470 12 34 56" />
+          </label>
+          <label className="grid gap-1 text-sm text-inkt-800">
+            E-mail
+            <input name="email" type="email" maxLength={120} className={veld} />
+          </label>
+        </div>
+        <Melding staat={staat} />
+        <p className="text-xs text-inkt-600">Blijft staan na elke synchronisatie met Spond, en verschijnt meteen bij de knoppen om links door te sturen.</p>
+        <div>
+          <button className={knopLicht} disabled={bezig}>Toevoegen</button>
+        </div>
+      </form>
+    </details>
+  );
+}
+
+/** Een speler als keeper aanduiden in deze ronde: hij krijgt dan de keepersevaluatie. */
+export function KeeperKnop({ actie, ronde, speler, aan }: { actie: Actie; ronde: string; speler: string; aan: boolean }) {
+  const [staat, verstuur, bezig] = useActionState(actie, null);
+  return (
+    <form action={verstuur} className="grid gap-1">
+      <input type="hidden" name="ronde" value={ronde} />
+      <input type="hidden" name="speler" value={speler} />
+      <input type="hidden" name="aan" value={aan ? "0" : "1"} />
+      <button
+        disabled={bezig}
+        title={aan ? "Krijgt de keepersevaluatie. Klik om terug de vragen voor een veldspeler te geven." : "Duid aan als keeper: trainer en speler krijgen dan de keepersvragen."}
+        className={`w-fit rounded-md border px-2 py-1 text-xs font-medium disabled:opacity-60 ${
+          aan ? "border-emerald-700 bg-emerald-700 text-white" : "border-zand-300 bg-white text-inkt-800 hover:border-inkt-600"
+        }`}
+      >
+        {aan ? "Keeper ✓" : "Keeper?"}
+      </button>
+      {staat?.fout && <span className="text-xs text-primary-800">{staat.fout}</span>}
+    </form>
   );
 }

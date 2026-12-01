@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import ToestemmingClient from "./Client";
+import ToestemmingClient, { type Vooraf } from "./Client";
+import { speler as leesSpeler, ploegen } from "@/lib/jeugd/gegevens";
+import { linkToken, spelerUitToken } from "@/lib/jeugd/toestemming";
 
 /**
  * Het toestemmingsformulier voor beeldmateriaal van de jeugd.
@@ -25,6 +27,34 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function Pagina() {
-  return <ToestemmingClient />;
+export const dynamic = "force-dynamic";
+
+/** Spond-ploeg (U08, U16-U17) naar de naam in de keuzelijst van het formulier (U8 A, U17 B). */
+function sitePloeg(kort: string): string {
+  if (kort === "U16-U17") return "U17 B";
+  if (kort === "U17") return "U17 A";
+  return kort.replace(/^U0/, "U");
+}
+
+/**
+ * Met ?voor=... (de persoonlijke link uit het spelersdossier) staan naam en
+ * ploeg al ingevuld, en komt het formulier zeker bij de juiste speler terecht.
+ * De geboortedatum vult de ouder zelf in: die staat niet in de link.
+ */
+async function voorafIngevuld(token: string | undefined): Promise<Vooraf | null> {
+  const id = spelerUitToken(token);
+  if (!id || !token) return null;
+  try {
+    const [s, alle] = await Promise.all([leesSpeler(id), ploegen()]);
+    if (!s) return null;
+    const ploeg = alle.find((p) => s.ploegen.includes(p.id));
+    return { speler: `${s.achternaam} ${s.voornaam}`, ploeg: ploeg ? sitePloeg(ploeg.kort) : "", token: linkToken(id) };
+  } catch {
+    return null;
+  }
+}
+
+export default async function Pagina({ searchParams }: { searchParams: Promise<{ voor?: string }> }) {
+  const { voor } = await searchParams;
+  return <ToestemmingClient vooraf={await voorafIngevuld(voor)} />;
 }

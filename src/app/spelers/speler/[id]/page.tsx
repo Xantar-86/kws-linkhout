@@ -18,12 +18,16 @@ import {
   speler as leesSpeler,
   type Telling,
 } from "@/lib/jeugd/gegevens";
-import { evaluatiesVanSpeler, instellingen } from "@/lib/jeugd/evaluatie";
+import { evaluatiesVanSpeler, instellingen, profielVan } from "@/lib/jeugd/evaluatie";
 import { Verslag } from "@/components/jeugd/Verslag";
+import { NaastElkaar } from "@/components/jeugd/NaastElkaar";
 import { Evolutie, Vergelijking, domeinScores } from "@/components/jeugd/Grafieken";
-import { GegevensAanpassen, KleineActie, NotitieToevoegen } from "@/components/jeugd/Formulieren";
-import { blessureHersteld, gegevensBewaren, notitieToevoegen, notitieVerwijderen } from "../../evaluatie-acties";
+import { ContactToevoegen, GegevensAanpassen, KleineActie, NotitieToevoegen } from "@/components/jeugd/Formulieren";
+import { blessureHersteld, contactToevoegen, contactVerwijderen, gegevensBewaren, notitieToevoegen, notitieVerwijderen } from "../../evaluatie-acties";
 import { AandachtFormulier } from "../../Formulieren";
+import { ToestemmingKaart } from "../../ToestemmingWeergave";
+import { toestemmingenVanSpeler } from "@/lib/jeugd/toestemming";
+import { basisUrl } from "@/lib/jeugd/url";
 import { Balk, Kaart, Portret, datumKort, datumLang, tijdstip } from "../../Onderdelen";
 
 const STATUS: Record<string, { tekst: string; kleur: string }> = {
@@ -63,7 +67,7 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
   if (!s || !magSpeler(ik, s.ploegen)) notFound();
 
   const lijst = periodes();
-  const [alle, namen, perPeriode, recent, aandacht, notities, historiek, evals] = await Promise.all([
+  const [alle, namen, perPeriode, recent, aandacht, notities, historiek, evals, toestemmingen, basis] = await Promise.all([
     ploegen(),
     ploegNamen(),
     Promise.all(lijst.map((p) => aanwezigheid(p.van, p.tot, [s.id]).then((m) => m.get(s.id)))),
@@ -72,6 +76,8 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
     leesNotities(s.id),
     ploeghistoriek(s.id),
     evaluatiesVanSpeler(s.id),
+    toestemmingenVanSpeler(s.id),
+    basisUrl(),
   ]);
   const zijnPloegen = alle.filter((p) => s.ploegen.includes(p.id));
   const naam = `${s.voornaam} ${s.achternaam}`;
@@ -88,10 +94,9 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
   const metInhoud = evals.filter((x) => x.trainer?.ingediend || x.speler?.ingediend || x.ouders?.ingediend);
   const punten = metInhoud.map((x) => ({
     ronde: x.ronde.naam,
-    trainer: x.trainer?.ingediend ? domeinScores("trainer", x.trainer.antwoorden) : {},
-    speler: x.speler?.ingediend ? domeinScores("speler", x.speler.antwoorden) : {},
+    trainer: x.trainer?.ingediend ? domeinScores(x.trainer.antwoorden) : {},
+    speler: x.speler?.ingediend ? domeinScores(x.speler.antwoorden) : {},
   }));
-  const laatsteBeide = [...metInhoud].reverse().find((x) => x.trainer?.ingediend && x.speler?.ingediend);
   const laatsteWerkpunten = [...metInhoud].reverse().find((x) => x.trainer?.antwoorden.werkpunten?.length);
   const doelen = [...metInhoud].reverse().find((x) => x.speler?.antwoorden.teksten?.h1 || x.speler?.antwoorden.teksten?.h3);
 
@@ -124,6 +129,11 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
                 Let op: allergie of medische info, zie aandachtspunten
               </span>
             )}
+            {toestemmingen.length === 0 ? (
+              <span className="rounded-md bg-primary-50 px-2 py-0.5 text-sm font-medium text-primary-800">Geen toestemming voor foto&apos;s</span>
+            ) : toestemmingen[0].keuzes?.["website-sfeer"] === "Nee" || toestemmingen[0].keuzes?.["facebook-instagram"] === "Nee" ? (
+              <span className="rounded-md bg-amber-50 px-2 py-0.5 text-sm font-medium text-amber-800">Beperkte toestemming voor foto&apos;s</span>
+            ) : null}
             {actieveBlessure && (
               <span className="rounded-md bg-amber-50 px-2 py-0.5 text-sm font-medium text-amber-800">
                 Geblesseerd{actieveBlessure.tot ? ` tot ${datumKort(actieveBlessure.tot)}` : ""}
@@ -133,16 +143,9 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
         </div>
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
+      <div className="grid gap-5 lg:grid-cols-2">
+        {/* Links alles over de speler zelf, rechts wat er rond hem gebeurt. */}
         <div className="grid content-start gap-5">
-          <Kaart
-            titel="Aandachtspunten"
-            rechts={aandacht ? <span className="text-xs text-inkt-600">{aandacht.gewijzigd_door}, {tijdstip(aandacht.gewijzigd)}</span> : undefined}
-          >
-            <AandachtFormulier spelerId={s.id} waarden={aandacht} />
-            <p className="text-xs text-inkt-600">Enkel zichtbaar voor wie toegang heeft tot de ploeg. Vul alleen in wat de ouders zelf meegaven.</p>
-          </Kaart>
-
           <Kaart titel="Gegevens">
             <dl className="grid gap-2">
               <Rij label="Geboortedatum">{s.geboortedatum ? `${datumLang(s.geboortedatum)} (${leeftijd(s.geboortedatum)} jaar)` : "niet in Spond"}</Rij>
@@ -150,8 +153,22 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
               <Rij label="Positie">{pos ?? "niet ingevuld"}</Rij>
               <Rij label="Voorkeursvoet">{voet ?? "niet ingevuld"}</Rij>
               <Rij label="Rugnummer">{nr ?? "niet ingevuld"}</Rij>
-              {s.email && <Rij label="E-mail speler">{s.email}</Rij>}
-              {s.gsm && <Rij label="Gsm speler">{s.gsm}</Rij>}
+              {s.spond.email && <Rij label="E-mail speler">{s.spond.email}</Rij>}
+              {s.spond.gsm && <Rij label="Gsm speler">{s.spond.gsm}</Rij>}
+              {s.contacten
+                .filter((c) => c.wie === "speler")
+                .map((c) => (
+                  <Rij key={c.id} label="Speler, handmatig">
+                    <span className="grid gap-0.5">
+                      {c.email && <span className="break-all">{c.email}</span>}
+                      {c.gsm && <span>{c.gsm}</span>}
+                      <span className="flex flex-wrap items-center gap-2 text-xs text-inkt-600">
+                        {c.door}, {datumKort(c.op)}
+                        <KleineActie actie={contactVerwijderen} id={`${s.id}:${c.id}`} label="Verwijderen" vraag="Zeker?" />
+                      </span>
+                    </span>
+                  </Rij>
+                ))}
             </dl>
             <GegevensAanpassen
               actie={gegevensBewaren}
@@ -162,20 +179,47 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
             />
           </Kaart>
 
-          <Kaart titel="Ouders">
+          <Kaart titel="Ouders en contact">
             {s.ouders.length === 0 ? (
               <p className="text-sm text-inkt-600">Geen ouders gekoppeld in Spond.</p>
             ) : (
               <ul className="grid gap-3">
-                {s.ouders.map((o, i) => (
-                  <li key={i} className="grid gap-0.5 text-sm">
-                    <span className="font-medium">{o.naam || "Naam onbekend"}</span>
-                    {o.email && <span className="break-all text-inkt-700">{o.email}</span>}
-                    {o.gsm && <span className="text-inkt-700">{o.gsm}</span>}
-                  </li>
-                ))}
+                {s.ouders
+                  .filter((o) => !o.handmatig)
+                  .map((o, i) => (
+                    <li key={i} className="grid gap-0.5 text-sm">
+                      <span className="font-medium">{o.naam || "Naam onbekend"}</span>
+                      {o.email && <span className="break-all text-inkt-700">{o.email}</span>}
+                      {o.gsm && <span className="text-inkt-700">{o.gsm}</span>}
+                    </li>
+                  ))}
+                {s.contacten
+                  .filter((c) => c.wie === "ouder")
+                  .map((c) => (
+                    <li key={c.id} className="grid gap-0.5 text-sm">
+                      <span className="flex flex-wrap items-center gap-2 font-medium">
+                        {c.naam}
+                        <span className="rounded bg-zand-100 px-1.5 text-[11px] font-medium text-inkt-700">handmatig</span>
+                      </span>
+                      {c.email && <span className="break-all text-inkt-700">{c.email}</span>}
+                      {c.gsm && <span className="text-inkt-700">{c.gsm}</span>}
+                      <span className="flex flex-wrap items-center gap-2 text-xs text-inkt-600">
+                        {c.door}, {datumKort(c.op)}
+                        <KleineActie actie={contactVerwijderen} id={`${s.id}:${c.id}`} label="Verwijderen" vraag="Zeker?" />
+                      </span>
+                    </li>
+                  ))}
               </ul>
             )}
+            <ContactToevoegen actie={contactToevoegen} spelerId={s.id} />
+          </Kaart>
+
+          <Kaart
+            titel="Aandachtspunten"
+            rechts={aandacht ? <span className="text-xs text-inkt-600">{aandacht.gewijzigd_door}, {tijdstip(aandacht.gewijzigd)}</span> : undefined}
+          >
+            <AandachtFormulier spelerId={s.id} waarden={aandacht} />
+            <p className="text-xs text-inkt-600">Enkel zichtbaar voor wie toegang heeft tot de ploeg. Vul alleen in wat de ouders zelf meegaven.</p>
           </Kaart>
 
           <Kaart titel="Notities en blessures">
@@ -205,6 +249,26 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
             )}
             <NotitieToevoegen actie={notitieToevoegen} spelerId={s.id} />
           </Kaart>
+        </div>
+
+        <div className="grid content-start gap-5">
+          <Kaart titel="Aanwezigheid" rechts={<span className="text-xs text-inkt-600">volgens Spond, enkel voorbije activiteiten; uitgenodigd bij twee ploegen tegelijk telt een keer</span>}>
+            <div className="grid gap-5 sm:grid-cols-3">
+              {lijst.map((p, i) => (
+                <div key={p.sleutel} className="grid content-start gap-3">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-inkt-600">{p.naam}</h3>
+                  <div className="grid gap-1">
+                    <Balk label="Trainingen" telling={perPeriode[i]?.training} />
+                    <Afwezig t={perPeriode[i]?.training} />
+                  </div>
+                  <div className="grid gap-1">
+                    <Balk label="Wedstrijden" telling={perPeriode[i]?.wedstrijd} />
+                    <Afwezig t={perPeriode[i]?.wedstrijd} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Kaart>
 
           {historiek.length > 0 && (
             <Kaart titel="Ploeggeschiedenis">
@@ -218,18 +282,55 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
               </ul>
             </Kaart>
           )}
-        </div>
 
-        <div className="grid content-start gap-5">
-          <Kaart titel="Evaluaties" rechts={<Link href="/spelers/evaluaties" className="text-sm font-medium text-primary-700">Alle evaluaties</Link>}>
-            {metInhoud.length === 0 ? (
-              <p className="text-sm text-inkt-700">
-                Nog geen ingevulde evaluaties. Maak er een via{" "}
-                <Link href="/spelers/evaluaties/nieuw" className="font-medium text-primary-700">Evaluaties</Link>; wat trainer, speler en ouders
-                invullen, komt hier vanzelf bij.
-              </p>
+          <ToestemmingKaart s={s} lijst={toestemmingen} ik={ik} basis={basis} />
+
+          <Kaart titel="Laatste activiteiten">
+            {recent.length === 0 ? (
+              <p className="text-sm text-inkt-600">Nog geen activiteiten.</p>
             ) : (
-              <div className="grid gap-6">
+              <ul className="grid divide-y divide-zand-100">
+                {recent.map((a) => (
+                  <li key={a.id} className="flex items-center gap-3 py-2 text-sm">
+                    <span className="w-14 shrink-0 tabular-nums text-inkt-600">{datumKort(a.start)}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="text-inkt-600">{SOORT[a.soort]}</span>
+                      {a.soort === "wedstrijd" && a.tegenstander ? <> tegen {a.tegenstander}</> : a.soort !== "training" ? <> · {a.titel}</> : null}
+                    </span>
+                    {a.telt ? (
+                      <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-medium ${STATUS[a.status].kleur}`}>{STATUS[a.status].tekst}</span>
+                    ) : (
+                      <span
+                        title="Telt niet mee: op hetzelfde moment ook uitgenodigd bij een andere ploeg"
+                        className="shrink-0 rounded-md bg-zand-50 px-2 py-0.5 text-xs text-inkt-600 line-through decoration-inkt-400"
+                      >
+                        {STATUS[a.status].tekst}
+                      </span>
+                    )}
+                    {!a.telt && (
+                      <span className="shrink-0 text-xs text-inkt-600">
+                        {a.elders.length ? `was bij ${a.elders.map((p) => namen.get(p) ?? "andere ploeg").join(", ")}` : "telt een keer"}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Kaart>
+        </div>
+      </div>
+
+      <Kaart titel="Evaluaties" rechts={<Link href="/spelers/evaluaties" className="text-sm font-medium text-primary-700">Alle evaluaties</Link>}>
+        {metInhoud.length === 0 ? (
+          <p className="text-sm text-inkt-700">
+            Nog geen ingevulde evaluaties. Maak er een via{" "}
+            <Link href="/spelers/evaluaties/nieuw" className="font-medium text-primary-700">Evaluaties</Link>; wat trainer, speler en ouders
+            invullen, komt hier vanzelf bij.
+          </p>
+        ) : (
+          <div className="grid gap-6">
+            <div className="grid gap-6 lg:grid-cols-2">
+              <div className="grid content-start gap-6">
                 {laatsteWerkpunten && (
                   <div className="grid gap-2">
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-inkt-600">Werkpunten sinds {laatsteWerkpunten.ronde.naam}</h3>
@@ -252,7 +353,6 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
                     </ol>
                   </div>
                 )}
-
                 {doelen && (
                   <div className="grid gap-1 text-sm">
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-inkt-600">Doelen van {s.voornaam}</h3>
@@ -276,103 +376,64 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
                     )}
                   </div>
                 )}
-
+              </div>
                 <div className="grid gap-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-inkt-600">Evolutie per onderdeel (gemiddelde score)</h3>
                   {punten.length < 2 && <p className="text-xs text-inkt-600">Na de volgende evaluatie verschijnt hier een lijn.</p>}
                   <Evolutie punten={punten} />
                 </div>
-
-                {laatsteBeide && (
-                  <div className="grid gap-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-inkt-600">Trainer naast speler, {laatsteBeide.ronde.naam}</h3>
-                    <Vergelijking trainer={laatsteBeide.trainer!.antwoorden} speler={laatsteBeide.speler!.antwoorden} />
-                  </div>
-                )}
-
-                <div className="grid gap-3">
-                  {[...metInhoud].reverse().map((x, i) => {
-                    const inst = instellingen(x.ronde);
-                    return (
-                      <details key={x.ronde.id} open={i === 0} className="rounded-lg border border-zand-200">
-                        <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2">
-                          <span className="font-semibold">{x.ronde.naam}</span>
-                          <span className="text-xs text-inkt-600">
-                            {[x.trainer?.ingediend && "trainer", x.speler?.ingediend && "speler", x.ouders?.ingediend && "ouders"].filter(Boolean).join(", ")}
-                            {x.trainer?.besproken_op && <> · besproken {datumKort(x.trainer.besproken_op)}</>}
-                          </span>
-                          {x.trainer && (
-                            <Link href={`/spelers/evaluaties/${x.ronde.id}/speler/${s.id}`} className="ml-auto text-xs font-medium text-primary-700">
-                              Openen
-                            </Link>
-                          )}
-                        </summary>
-                        <div className="grid gap-5 border-t border-zand-200 p-3">
-                          {x.trainer?.ingediend && (
-                            <div className="grid gap-2">
-                              <h4 className="font-display text-base font-bold uppercase">Trainer{x.trainer.ingevuld_door ? `: ${x.trainer.ingevuld_door}` : ""}</h4>
-                              <Verslag rol="trainer" groep={x.trainer.groep} inst={inst} a={x.trainer.antwoorden} />
-                            </div>
-                          )}
-                          {x.speler?.ingediend && (
-                            <div className="grid gap-2">
-                              <h4 className="font-display text-base font-bold uppercase">Speler zelf</h4>
-                              <Verslag rol="speler" groep={x.speler.groep} inst={inst} a={x.speler.antwoorden} />
-                            </div>
-                          )}
-                          {x.ouders?.ingediend && (
-                            <div className="grid gap-2">
-                              <h4 className="font-display text-base font-bold uppercase">Ouders{x.ouders.ingevuld_door ? `: ${x.ouders.ingevuld_door}` : ""}</h4>
-                              <Verslag rol="ouders" groep={x.ouders.groep} inst={inst} a={x.ouders.antwoorden} vertrouwelijk={coordinatorZicht} />
-                            </div>
-                          )}
-                        </div>
-                      </details>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </Kaart>
-
-          <Kaart titel="Aanwezigheid" rechts={<span className="text-xs text-inkt-600">volgens Spond, enkel voorbije activiteiten</span>}>
-            <div className="grid gap-5 sm:grid-cols-3">
-              {lijst.map((p, i) => (
-                <div key={p.sleutel} className="grid content-start gap-3">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-inkt-600">{p.naam}</h3>
-                  <div className="grid gap-1">
-                    <Balk label="Trainingen" telling={perPeriode[i]?.training} />
-                    <Afwezig t={perPeriode[i]?.training} />
-                  </div>
-                  <div className="grid gap-1">
-                    <Balk label="Wedstrijden" telling={perPeriode[i]?.wedstrijd} />
-                    <Afwezig t={perPeriode[i]?.wedstrijd} />
-                  </div>
-                </div>
-              ))}
             </div>
-          </Kaart>
 
-          <Kaart titel="Laatste activiteiten">
-            {recent.length === 0 ? (
-              <p className="text-sm text-inkt-600">Nog geen activiteiten.</p>
-            ) : (
-              <ul className="grid divide-y divide-zand-100">
-                {recent.map((a) => (
-                  <li key={a.id} className="flex items-center gap-3 py-2 text-sm">
-                    <span className="w-14 shrink-0 tabular-nums text-inkt-600">{datumKort(a.start)}</span>
-                    <span className="min-w-0 flex-1 truncate">
-                      <span className="text-inkt-600">{SOORT[a.soort]}</span>
-                      {a.soort === "wedstrijd" && a.tegenstander ? <> tegen {a.tegenstander}</> : a.soort !== "training" ? <> · {a.titel}</> : null}
-                    </span>
-                    <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-medium ${STATUS[a.status].kleur}`}>{STATUS[a.status].tekst}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Kaart>
-        </div>
-      </div>
+            <div className="grid gap-3">
+              {[...metInhoud].reverse().map((x, i) => {
+                const inst = instellingen(x.ronde);
+                return (
+                  <details key={x.ronde.id} open={i === 0} className="rounded-lg border border-zand-200">
+                    <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2">
+                      <span className="font-semibold">{x.ronde.naam}</span>
+                      <span className="text-xs text-inkt-600">
+                        {[x.trainer?.ingediend && "trainer", x.speler?.ingediend && "speler", x.ouders?.ingediend && "ouders"].filter(Boolean).join(", ")}
+                        {x.trainer?.besproken_op && <> · besproken {datumKort(x.trainer.besproken_op)}</>}
+                      </span>
+                      {x.trainer && (
+                        <Link href={`/spelers/evaluaties/${x.ronde.id}/speler/${s.id}`} className="ml-auto text-xs font-medium text-primary-700">
+                          Openen
+                        </Link>
+                      )}
+                    </summary>
+                    <div className="grid gap-5 border-t border-zand-200 p-3">
+                      {(x.trainer?.ingediend || x.speler?.ingediend) && (
+                        <div className="grid gap-2">
+                          <h4 className="font-display text-base font-bold uppercase">Scores, trainer naast speler</h4>
+                          <Vergelijking
+                            trainer={x.trainer?.ingediend ? x.trainer.antwoorden : undefined}
+                            speler={x.speler?.ingediend ? x.speler.antwoorden : undefined}
+                            inst={inst}
+                          />
+                        </div>
+                      )}
+                      {(x.trainer?.ingediend || x.speler?.ingediend) && (
+                        <NaastElkaar
+                          trainer={x.trainer?.ingediend ? { a: x.trainer.antwoorden, profiel: profielVan(x.trainer, x.ronde) } : undefined}
+                          speler={x.speler?.ingediend ? { a: x.speler.antwoorden, profiel: profielVan(x.speler, x.ronde) } : undefined}
+                          inst={inst}
+                          trainerNaam={x.trainer?.ingevuld_door}
+                        />
+                      )}
+                      {x.ouders?.ingediend && (
+                        <div className="grid gap-2">
+                          <h4 className="font-display text-base font-bold uppercase">Ouders{x.ouders.ingevuld_door ? `: ${x.ouders.ingevuld_door}` : ""}</h4>
+                          <Verslag rol="ouders" profiel={profielVan(x.ouders, x.ronde)} inst={inst} a={x.ouders.antwoorden} vertrouwelijk={coordinatorZicht} />
+                        </div>
+                      )}
+                    </div>
+                  </details>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </Kaart>
     </div>
   );
 }

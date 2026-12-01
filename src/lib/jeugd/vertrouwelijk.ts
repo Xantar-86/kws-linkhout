@@ -1,0 +1,202 @@
+import { db } from "@/lib/supabase";
+import { magPloeg, type Gebruiker } from "./toegang";
+import type { Antwoorden } from "./vragen";
+import { TOON_DEMO, isDemo } from "./demo";
+
+/**
+ * Het vak "Vraag of opmerking enkel voor de jeugdcoördinator" (o11) bij de
+ * vragen voor de ouders. De trainer ziet het niet. Coördinator en bestuur
+ * lezen het op de coördinatorpagina; bij elke nieuwe of gewijzigde
+ * opmerking vertrekt een mail naar het adres dat de beheerder instelt.
+ */
+
+export const VERTROUWELIJK_ID = "o11";
+const SLEUTEL_MAIL = "coordinator_mail";
+
+/** Coördinator en bestuur lezen het vertrouwelijke vak, trainers niet. */
+export function leestVertrouwelijk(ik: Pick<Gebruiker, "rol">): boolean {
+  return ik.rol !== "trainer";
+}
+
+export function vertrouwelijkeTekst(a: Antwoorden | null | undefined): string {
+  return a?.teksten?.[VERTROUWELIJK_ID]?.trim() ?? "";
+}
+
+// ---------------------------------------------------------------------------
+// Instelling: naar welk adres de melding gaat
+
+export async function coordinatorMail(): Promise<string> {
+  const { data } = await db().from("jeugd_instellingen").select("waarde").eq("sleutel", SLEUTEL_MAIL).maybeSingle();
+  return (data?.waarde as string | null) ?? "";
+}
+
+export async function zetCoordinatorMail(waarde: string, door: string): Promise<void> {
+  const { error } = await db()
+    .from("jeugd_instellingen")
+    .upsert({ sleutel: SLEUTEL_MAIL, waarde, gewijzigd: new Date().toISOString(), gewijzigd_door: door });
+  if (error) throw new Error(error.message);
+}
+
+export function adressen(waarde: string): string[] {
+  return waarde
+    .split(/[,;\s]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s));
+}
+
+// ---------------------------------------------------------------------------
+// Lijst voor de coördinatorpagina
+
+export type Opmerking = {
+  id: string;
+  ronde_id: string;
+  speler_id: string;
+  ploeg_id: string | null;
+  tekst: string;
+  ingevuld_door: string | null;
+  ingediend: string;
+  afgehandeld: string | null;
+  afgehandeld_door: string | null;
+};
+
+type Rij = {
+  id: string;
+  ronde_id: string;
+  speler_id: string;
+  ploeg_id: string | null;
+  antwoorden: Antwoorden;
+  ingevuld_door: string | null;
+  ingediend: string;
+  vertrouwelijk_afgehandeld: string | null;
+  vertrouwelijk_afgehandeld_door: string | null;
+};
+
+/** Alle ingediende vertrouwelijke opmerkingen die deze gebruiker mag lezen, nieuwste eerst. */
+export async function opmerkingen(ik: Gebruiker): Promise<Opmerking[]> {
+  if (!leestVertrouwelijk(ik)) return [];
+  const { data, error } = await db()
+    .from("jeugd_evaluaties")
+    .select("id, ronde_id, speler_id, ploeg_id, antwoorden, ingevuld_door, ingediend, vertrouwelijk_afgehandeld, vertrouwelijk_afgehandeld_door")
+    .eq("rol", "ouders")
+    .not("ingediend", "is", null)
+    .not(`antwoorden->teksten->>${VERTROUWELIJK_ID}`, "is", null)
+    .order("ingediend", { ascending: false })
+    .range(0, 1999);
+  if (error) throw new Error(`Opmerkingen: ${error.message}`);
+  return ((data ?? []) as Rij[])
+    .filter((r) => TOON_DEMO || !isDemo(r.speler_id))
+    .filter((r) => (r.ploeg_id ? magPloeg(ik, r.ploeg_id) : ik.rol === "bestuur"))
+    .map((r) => ({
+      id: r.id,
+      ronde_id: r.ronde_id,
+      speler_id: r.speler_id,
+      ploeg_id: r.ploeg_id,
+      tekst: vertrouwelijkeTekst(r.antwoorden),
+      ingevuld_door: r.ingevuld_door,
+      ingediend: r.ingediend,
+      afgehandeld: r.vertrouwelijk_afgehandeld,
+      afgehandeld_door: r.vertrouwelijk_afgehandeld_door,
+    }))
+    .filter((o) => o.tekst);
+}
+
+export async function aantalOpen(ik: Gebruiker): Promise<number> {
+  if (!leestVertrouwelijk(ik)) return 0;
+  return (await opmerkingen(ik)).filter((o) => !o.afgehandeld).length;
+}
+
+// ---------------------------------------------------------------------------
+// Melding per mail
+
+const ROOD = "#b91c1c";
+const INKT = "#120c0d";
+const ZAND = "#f4f1ec";
+const GRIJS = "#6b7280";
+const TEKST = "#334155";
+
+function ontsnap(t: string): string {
+  return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function afzender(): string {
+  return process.env.SOCIAL_MAIL_FROM ?? "KWS Linkhout <onboarding@resend.dev>";
+}
+
+export function meldingMail(m: { speler: string; ploeg: string; ronde: string; door: string | null; tekst: string; link: string; basis: string; gewijzigd: boolean }) {
+  const onderwerp = `${m.gewijzigd ? "Aangepaste" : "Nieuwe"} vertrouwelijke opmerking: ${m.speler} (${m.ploeg})`;
+  const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${ZAND}" style="width:100%;border-collapse:collapse;background:${ZAND};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+<tr><td style="padding:20px 10px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;max-width:600px;margin:0 auto;border-collapse:collapse;background:#ffffff;border-radius:14px;overflow:hidden">
+  <tr><td bgcolor="${INKT}" style="background:${INKT};padding:18px 24px">
+    <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>
+      <td style="padding-right:12px;vertical-align:middle"><img src="${m.basis}/images/kwslinkhout-logo.png" width="44" height="44" alt="KWS Linkhout" style="display:block;width:44px;height:44px"></td>
+      <td style="vertical-align:middle"><div style="color:#ffffff;font-size:15px;font-weight:700;letter-spacing:0.02em">K.W.S. LINKHOUT</div><div style="color:#c9c2c0;font-size:12px">Spelersdossier &middot; enkel voor de jeugdco&ouml;rdinator</div></td>
+    </tr></table>
+  </td></tr>
+  <tr><td style="padding:26px 24px 8px 24px">
+    <h1 style="margin:0 0 2px 0;font-size:22px;line-height:1.3;color:${ROOD}">${m.gewijzigd ? "Aangepaste" : "Nieuwe"} vertrouwelijke opmerking</h1>
+    <p style="margin:0 0 18px 0;font-size:14px;color:${GRIJS}">${ontsnap(m.speler)} &middot; ${ontsnap(m.ploeg)} &middot; ${ontsnap(m.ronde)}</p>
+    <p style="margin:0 0 12px 0;font-size:15px;line-height:1.65;color:${TEKST}">De ouders${m.door ? ` (${ontsnap(m.door)})` : ""} schreven in de evaluatie een opmerking die enkel voor de jeugdco&ouml;rdinator bedoeld is. De trainer ziet ze niet.</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;border-left:4px solid ${ROOD};margin:6px 0 18px 0">
+      <tr><td style="padding:4px 0 4px 14px;font-size:15px;line-height:1.65;color:${INKT};white-space:pre-wrap">${ontsnap(m.tekst)}</td></tr>
+    </table>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 18px 0"><tr>
+      <td bgcolor="${ROOD}" style="background:${ROOD};border-radius:10px"><a href="${ontsnap(m.link)}" style="display:inline-block;padding:12px 20px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none">Bekijk op de co&ouml;rdinatorpagina &rarr;</a></td>
+    </tr></table>
+    <p style="margin:0 0 18px 0;font-size:13px;line-height:1.6;color:${GRIJS}">Duid de opmerking daar aan als afgehandeld zodra je ze opgevolgd hebt. Deze mail bevat gegevens over een minderjarige: stuur hem niet door.</p>
+  </td></tr>
+</table>
+</td></tr>
+</table>`;
+  const tekst = `${onderwerp}\n\n${m.speler}, ${m.ploeg}, ${m.ronde}\nIngevuld door: ${m.door ?? "onbekend"}\n\n${m.tekst}\n\nBekijk op de coördinatorpagina: ${m.link}`;
+  return { onderwerp, html, tekst };
+}
+
+/**
+ * Stuurt de melding als er een adres ingesteld is. Faalt nooit naar de
+ * ouders toe: een probleem met de mail mag het versturen niet tegenhouden.
+ */
+export async function meld(opts: {
+  evaluatieId: string;
+  spelerId: string;
+  ploegId: string | null;
+  ronde: string;
+  door: string | null;
+  tekst: string;
+  basis: string;
+  gewijzigd: boolean;
+}): Promise<boolean> {
+  try {
+    const naar = adressen(await coordinatorMail());
+    const key = process.env.RESEND_API_KEY;
+    if (!naar.length || !key) return false;
+    const [{ data: s }, { data: p }] = await Promise.all([
+      db().from("jeugd_spelers").select("voornaam, achternaam").eq("id", opts.spelerId).maybeSingle(),
+      opts.ploegId ? db().from("jeugd_ploegen").select("kort").eq("id", opts.ploegId).maybeSingle() : Promise.resolve({ data: null }),
+    ]);
+    const m = meldingMail({
+      speler: s ? `${s.voornaam} ${s.achternaam}` : "Onbekende speler",
+      ploeg: (p?.kort as string | undefined) ?? "ploeg onbekend",
+      ronde: opts.ronde,
+      door: opts.door,
+      tekst: opts.tekst,
+      link: `${opts.basis}/spelers/coordinator#opmerkingen`,
+      basis: opts.basis,
+      gewijzigd: opts.gewijzigd,
+    });
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ from: afzender(), to: naar, subject: m.onderwerp, html: m.html, text: m.tekst }),
+    });
+    if (!r.ok) {
+      console.error("[spelersdossier] melding vertrouwelijk: Resend", r.status, await r.text());
+      return false;
+    }
+    await db().from("jeugd_evaluaties").update({ vertrouwelijk_gemeld: new Date().toISOString() }).eq("id", opts.evaluatieId);
+    return true;
+  } catch (e) {
+    console.error("[spelersdossier] melding vertrouwelijk mislukt", e);
+    return false;
+  }
+}

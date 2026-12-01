@@ -1,21 +1,44 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { GROEP_NAAM, keuzelijst, type EigenVraag, type EvalRol, type Groep, type Vraag } from "@/lib/jeugd/vragen";
+import { OUDERS, SCORES, SPELER_EXTRA, TRAINER_EXTRA, type EigenVraag, type Groep, type Rubriek, type Vraag } from "@/lib/jeugd/vragen";
 
 type Staat = { fout?: string; ok?: string } | null;
 
-const ROL_NAAM: Record<EvalRol, string> = { trainer: "Trainer", speler: "Speler", ouders: "Ouders" };
-const ROL_UITLEG: Record<EvalRol, string> = {
-  trainer: "Wat jij invult per speler. Scores van 1 tot 5.",
-  speler: "De zelfevaluatie, in ik-taal. Tot U12 met gezichtjes, vanaf U13 met scores.",
-  ouders: "Geen voetbaltechniek: hoe hun kind zich voelt en wat ze thuis merken.",
-};
+type Tab = "samen" | "trainer" | "speler" | "ouders";
+const TABS: { id: Tab; naam: string; uitleg: string }[] = [
+  {
+    id: "samen",
+    naam: "Trainer en speler",
+    uitleg:
+      "Dezelfde scores voor trainer en speler: de trainer leest de vakterm, de speler dezelfde vraag in ik-taal. Zo staat elke vraag in de grafiek trainer naast speler. Keepers (vanaf U8) krijgen keeperstechniek en keepersspel in plaats van techniek en tactiek.",
+  },
+  { id: "trainer", naam: "Enkel trainer", uitleg: "Posities, sterke punten, advies en de werkpunten voor het volgende halfjaar." },
+  { id: "speler", naam: "Enkel speler", uitleg: "Posities, doelen en open vragen in de eigen woorden van de speler. Tot U12 met gezichtjes, vanaf U13 met scores." },
+  { id: "ouders", naam: "Ouders", uitleg: "Geen voetbaltechniek: hoe hun kind zich voelt en wat ze thuis merken." },
+];
+
+const EIGEN_ROL: { id: EigenVraag["rol"]; naam: string }[] = [
+  { id: "beide", naam: "Trainer en speler" },
+  { id: "trainer", naam: "Enkel trainer" },
+  { id: "speler", naam: "Enkel speler" },
+  { id: "ouders", naam: "Ouders" },
+];
 
 /** Welke knop ingedrukt werd, in een verborgen veld (React geeft de knop zelf niet mee). */
 function zetVeld(knop: HTMLButtonElement, naam: string, waarde: string) {
   const veld = knop.form?.elements.namedItem(naam);
   if (veld instanceof HTMLInputElement) veld.value = waarde;
+}
+
+function leeftijd(v: Vraag): string | null {
+  if (v.vanaf) return `vanaf U${v.vanaf}`;
+  const g = v.groepen;
+  if (g.length === 3) return null;
+  if (g.length === 1 && g[0] === "jong") return "U6 tot U9";
+  if (g.length === 1 && g[0] === "oud") return "vanaf U13";
+  if (g.includes("midden") && g.includes("oud")) return "vanaf U10";
+  return null;
 }
 
 function soortLabel(v: Vraag): string {
@@ -33,6 +56,38 @@ function soortLabel(v: Vraag): string {
   }
 }
 
+function Lijst({ rubrieken, groepen, samen }: { rubrieken: Rubriek[]; groepen: Groep[]; samen?: boolean }) {
+  return (
+    <>
+      {rubrieken
+        .map((r) => ({ ...r, vragen: r.vragen.filter((v) => v.groepen.some((g) => groepen.includes(g))) }))
+        .filter((r) => r.vragen.length)
+        .map((r) => (
+          <section key={r.id} className="grid gap-2 rounded-xl border border-zand-200 bg-white p-4 shadow-zacht">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-display text-lg font-bold uppercase tracking-wide">{r.titel}</h3>
+              {r.voor === "keeper" && <span className="rounded bg-inkt-900 px-1.5 py-0.5 text-[11px] font-semibold text-white">enkel keepers</span>}
+              {r.voor === "veld" && <span className="rounded bg-zand-100 px-1.5 py-0.5 text-[11px] text-inkt-700">veldspelers</span>}
+            </div>
+            <ul className="grid divide-y divide-zand-100">
+              {r.vragen.map((v) => (
+                <li key={v.id} className="grid gap-0.5 py-1.5">
+                  <span className="text-inkt-900">{v.tekst}</span>
+                  {samen && v.soort === "score" && v.ik && <span className="text-sm text-inkt-600">Speler: “{v.ik}”</span>}
+                  <span className="flex flex-wrap gap-1 text-[11px] text-inkt-600">
+                    <span className="rounded bg-zand-100 px-1.5">{soortLabel(v)}</span>
+                    {leeftijd(v) && <span className="rounded bg-zand-100 px-1.5">{leeftijd(v)}</span>}
+                    {"voor" in v && v.voor === "veld" && <span className="rounded bg-zand-100 px-1.5">niet voor keepers</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+    </>
+  );
+}
+
 export function VragenKiezer({
   rondeId,
   groepen,
@@ -41,157 +96,138 @@ export function VragenKiezer({
 }: {
   rondeId: string;
   groepen: Groep[];
-  start: { keuze: Partial<Record<EvalRol, string[]>> | null; eigen: EigenVraag[] };
+  start: { eigen: EigenVraag[] };
   actie: (vorige: Staat, form: FormData) => Promise<Staat>;
 }) {
   const [staat, verstuur, bezig] = useActionState(actie, null);
-  const [rol, setRol] = useState<EvalRol>("trainer");
-  const lijsten = Object.fromEntries(
-    (["trainer", "speler", "ouders"] as EvalRol[]).map((r) => [r, keuzelijst(r, groepen)]),
-  ) as Record<EvalRol, ReturnType<typeof keuzelijst>>;
-  const [keuze, setKeuze] = useState<Record<EvalRol, string[]>>(() => {
-    const k = {} as Record<EvalRol, string[]>;
-    for (const r of ["trainer", "speler", "ouders"] as EvalRol[]) {
-      k[r] = start.keuze?.[r] ?? lijsten[r].flatMap((x) => x.vragen.map((v) => v.id));
-    }
-    return k;
-  });
+  const [tab, setTab] = useState<Tab>("samen");
   const [eigen, setEigen] = useState<EigenVraag[]>(start.eigen);
+  const [nieuweRol, setNieuweRol] = useState<EigenVraag["rol"]>("beide");
   const [nieuweTekst, setNieuweTekst] = useState("");
+  const [nieuweIk, setNieuweIk] = useState("");
   const [nieuweSoort, setNieuweSoort] = useState<"score" | "tekst">("score");
-
-  const aan = new Set(keuze[rol]);
-  const zetVraag = (id: string, ja: boolean) =>
-    setKeuze((k) => ({ ...k, [rol]: ja ? [...k[rol], id] : k[rol].filter((x) => x !== id) }));
-  const zetRubriek = (ids: string[], ja: boolean) =>
-    setKeuze((k) => ({ ...k, [rol]: ja ? [...new Set([...k[rol], ...ids])] : k[rol].filter((x) => !ids.includes(x)) }));
-  const telling = (r: EvalRol) => {
-    const alle = lijsten[r].flatMap((x) => x.vragen.map((v) => v.id));
-    return alle.filter((id) => keuze[r].includes(id)).length + eigen.filter((e) => e.rol === r).length;
-  };
-  const meerdereGroepen = groepen.length > 1;
+  const uitleg = TABS.find((t) => t.id === tab)!.uitleg;
 
   return (
     <form action={verstuur} className="grid gap-5">
       <input type="hidden" name="id" value={rondeId} />
-      <input type="hidden" name="instellingen" value={JSON.stringify({ keuze, eigen })} />
+      <input type="hidden" name="instellingen" value={JSON.stringify({ eigen })} />
       <input type="hidden" name="verder" defaultValue="0" />
 
       <div role="tablist" className="flex flex-wrap gap-2">
-        {(["trainer", "speler", "ouders"] as EvalRol[]).map((r) => (
+        {TABS.map((t) => (
           <button
-            key={r}
+            key={t.id}
             type="button"
             role="tab"
-            aria-selected={rol === r}
-            onClick={() => setRol(r)}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold ${rol === r ? "bg-inkt-900 text-white" : "border border-zand-300 bg-white text-inkt-800"}`}
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold ${tab === t.id ? "bg-inkt-900 text-white" : "border border-zand-300 bg-white text-inkt-800"}`}
           >
-            {ROL_NAAM[r]} <span className="ml-1 font-normal opacity-70">{telling(r)}</span>
+            {t.naam}
           </button>
         ))}
       </div>
-      <p className="text-sm text-inkt-700">{ROL_UITLEG[rol]}</p>
+      <p className="max-w-3xl text-sm text-inkt-700">{uitleg}</p>
 
-      {lijsten[rol].map((r) => {
-        const ids = r.vragen.map((v) => v.id);
-        const alleAan = ids.every((id) => aan.has(id));
-        return (
-          <section key={r.id} className="grid gap-2 rounded-xl border border-zand-200 bg-white p-4 shadow-zacht">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-display text-lg font-bold uppercase tracking-wide">{r.titel}</h3>
-              <button type="button" onClick={() => zetRubriek(ids, !alleAan)} className="text-sm font-medium text-primary-700">
-                {alleAan ? "Alles uit" : "Alles aan"}
-              </button>
-            </div>
-            <ul className="grid gap-1">
-              {r.vragen.map((v) => (
-                <li key={v.id}>
-                  <label className="flex cursor-pointer items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-zand-50">
-                    <input
-                      type="checkbox"
-                      checked={aan.has(v.id)}
-                      onChange={(e) => zetVraag(v.id, e.target.checked)}
-                      className="mt-1 h-4 w-4 accent-primary-700"
-                    />
-                    <span className="grid gap-0.5">
-                      <span className={aan.has(v.id) ? "text-inkt-900" : "text-inkt-600 line-through decoration-zand-300"}>{v.tekst}</span>
-                      <span className="flex flex-wrap gap-1 text-[11px] text-inkt-600">
-                        <span className="rounded bg-zand-100 px-1.5">{soortLabel(v)}</span>
-                        {v.soort === "score" && v.keeper === "enkel" && <span className="rounded bg-zand-100 px-1.5">enkel keepers</span>}
-                        {meerdereGroepen &&
-                          v.groepen.length < 3 &&
-                          v.groepen
-                            .filter((g) => groepen.includes(g))
-                            .map((g) => (
-                              <span key={g} className="rounded bg-zand-100 px-1.5">
-                                {GROEP_NAAM[g]}
-                              </span>
-                            ))}
-                      </span>
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+      {tab === "samen" && <Lijst rubrieken={SCORES} groepen={groepen} samen />}
+      {tab === "trainer" && <Lijst rubrieken={TRAINER_EXTRA} groepen={groepen} />}
+      {tab === "speler" && <Lijst rubrieken={SPELER_EXTRA} groepen={groepen} />}
+      {tab === "ouders" && <Lijst rubrieken={OUDERS} groepen={groepen} />}
 
       <section className="grid gap-3 rounded-xl border-2 border-dashed border-zand-300 bg-white p-4">
-        <h3 className="font-display text-lg font-bold uppercase tracking-wide">Eigen vragen voor {ROL_NAAM[rol].toLowerCase()}</h3>
-        {eigen.filter((e) => e.rol === rol).length === 0 && <p className="text-sm text-inkt-600">Nog geen eigen vragen.</p>}
+        <div className="grid gap-1">
+          <h3 className="font-display text-lg font-bold uppercase tracking-wide">Eigen vragen</h3>
+          <p className="text-sm text-inkt-700">
+            Bovenop de standaardvragen. Een score voor trainer en speler komt mee in de grafiek; geef de speler dan gerust een eigen
+            formulering in ik-taal.
+          </p>
+        </div>
+        {eigen.length === 0 && <p className="text-sm text-inkt-600">Nog geen eigen vragen.</p>}
         <ul className="grid gap-2">
-          {eigen
-            .map((e, i) => ({ e, i }))
-            .filter(({ e }) => e.rol === rol)
-            .map(({ e, i }) => (
-              <li key={i} className="flex flex-wrap items-center gap-2 rounded-lg bg-zand-50 px-3 py-2">
-                <input
-                  value={e.tekst}
-                  maxLength={200}
-                  onChange={(x) => setEigen((l) => l.map((y, j) => (j === i ? { ...y, tekst: x.target.value } : y)))}
-                  className="min-w-0 flex-1 rounded-md border border-zand-300 bg-white px-2 py-1.5 text-sm"
-                />
+          {eigen.map((e, i) => (
+            <li key={i} className="grid gap-2 rounded-lg bg-zand-50 px-3 py-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded bg-inkt-900 px-1.5 py-0.5 text-[11px] font-semibold text-white">{EIGEN_ROL.find((x) => x.id === e.rol)?.naam}</span>
                 <span className="rounded bg-zand-100 px-1.5 text-[11px] text-inkt-600">{e.soort === "score" ? "score" : "open vraag"}</span>
-                <button type="button" onClick={() => setEigen((l) => l.filter((_, j) => j !== i))} className="text-sm text-primary-700">
+                <button type="button" onClick={() => setEigen((l) => l.filter((_, j) => j !== i))} className="ml-auto text-sm text-primary-700">
                   Weg
                 </button>
-              </li>
-            ))}
+              </div>
+              <input
+                value={e.tekst}
+                maxLength={200}
+                aria-label="Vraag"
+                onChange={(x) => setEigen((l) => l.map((y, j) => (j === i ? { ...y, tekst: x.target.value } : y)))}
+                className="min-w-0 rounded-md border border-zand-300 bg-white px-2 py-1.5 text-sm"
+              />
+              {e.rol === "beide" && (
+                <input
+                  value={e.ik ?? ""}
+                  maxLength={200}
+                  aria-label="Voor de speler"
+                  placeholder="Voor de speler, in ik-taal (niet verplicht)"
+                  onChange={(x) => setEigen((l) => l.map((y, j) => (j === i ? { ...y, ik: x.target.value } : y)))}
+                  className="min-w-0 rounded-md border border-zand-300 bg-white px-2 py-1.5 text-sm"
+                />
+              )}
+            </li>
+          ))}
         </ul>
-        <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+        <div className="grid gap-2 rounded-lg border border-zand-200 p-3">
+          <div className="flex flex-wrap gap-2">
+            <select value={nieuweRol} onChange={(e) => setNieuweRol(e.target.value as EigenVraag["rol"])} aria-label="Voor wie" className="rounded-lg border border-zand-300 bg-white px-2 py-2 text-sm">
+              {EIGEN_ROL.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.naam}
+                </option>
+              ))}
+            </select>
+            <select value={nieuweSoort} onChange={(e) => setNieuweSoort(e.target.value as "score" | "tekst")} aria-label="Soort" className="rounded-lg border border-zand-300 bg-white px-2 py-2 text-sm">
+              <option value="score">Score</option>
+              <option value="tekst">Open vraag</option>
+            </select>
+          </div>
           <input
             value={nieuweTekst}
             maxLength={200}
             onChange={(e) => setNieuweTekst(e.target.value)}
-            placeholder={rol === "speler" ? "Bv. Ik kom graag naar de wedstrijden" : rol === "ouders" ? "Bv. Mijn kind eet goed voor een wedstrijd" : "Bv. Neemt de leiding in de groep"}
+            placeholder={nieuweRol === "ouders" ? "Bv. Mijn kind eet goed voor een wedstrijd" : nieuweRol === "speler" ? "Bv. Ik kom graag naar de wedstrijden" : "Bv. Neemt de leiding in de groep"}
             className="rounded-lg border border-zand-300 bg-white px-3 py-2 text-sm"
           />
-          <select value={nieuweSoort} onChange={(e) => setNieuweSoort(e.target.value as "score" | "tekst")} className="rounded-lg border border-zand-300 bg-white px-2 py-2 text-sm">
-            <option value="score">Score</option>
-            <option value="tekst">Open vraag</option>
-          </select>
-          <button
-            type="button"
-            disabled={!nieuweTekst.trim() || eigen.filter((e) => e.rol === rol).length >= 10}
-            onClick={() => {
-              setEigen((l) => [...l, { id: "", rol, soort: nieuweSoort, tekst: nieuweTekst.trim() }]);
-              setNieuweTekst("");
-            }}
-            className="rounded-lg bg-inkt-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-          >
-            Toevoegen
-          </button>
+          {nieuweRol === "beide" && (
+            <input
+              value={nieuweIk}
+              maxLength={200}
+              onChange={(e) => setNieuweIk(e.target.value)}
+              placeholder="Voor de speler, bv. Ik neem de leiding in de groep"
+              className="rounded-lg border border-zand-300 bg-white px-3 py-2 text-sm"
+            />
+          )}
+          <div>
+            <button
+              type="button"
+              disabled={!nieuweTekst.trim() || eigen.length >= 20}
+              onClick={() => {
+                setEigen((l) => [
+                  ...l,
+                  { id: "", rol: nieuweRol, soort: nieuweSoort, tekst: nieuweTekst.trim(), ...(nieuweRol === "beide" && nieuweIk.trim() ? { ik: nieuweIk.trim() } : {}) },
+                ]);
+                setNieuweTekst("");
+                setNieuweIk("");
+              }}
+              className="rounded-lg bg-inkt-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              Toevoegen
+            </button>
+          </div>
         </div>
       </section>
 
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-2 border-t border-zand-200 bg-white/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border">
         {staat?.fout && <p className="w-full rounded-lg bg-primary-50 px-3 py-2 text-sm text-primary-800">{staat.fout}</p>}
         {staat?.ok && <p className="text-sm text-emerald-800">{staat.ok}</p>}
-        <span className="mr-auto text-sm text-inkt-600">
-          Trainer {telling("trainer")} · Speler {telling("speler")} · Ouders {telling("ouders")} vragen
-        </span>
+        <span className="mr-auto text-sm text-inkt-600">{eigen.length === 1 ? "1 eigen vraag" : `${eigen.length} eigen vragen`}</span>
         <button onClick={(e) => zetVeld(e.currentTarget, "verder", "0")} disabled={bezig} className="rounded-lg border border-zand-300 bg-white px-4 py-2.5 text-sm font-medium">
           Bewaren
         </button>

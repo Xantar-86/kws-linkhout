@@ -6,15 +6,18 @@ import {
   evaluatiesVanRonde,
   gesprekVoor,
   instellingen,
+  isKeeper,
+  profielVan,
   vandaag,
   vorigeWerkpunten,
   zorgVoorEvaluaties,
 } from "@/lib/jeugd/evaluatie";
 import { EvaluatieFormulier } from "@/components/jeugd/EvaluatieFormulier";
-import { Besproken, GesprekVerplicht } from "@/components/jeugd/Formulieren";
+import { Besproken, GesprekVerplicht, KeeperKnop } from "@/components/jeugd/Formulieren";
+import { Vergelijking } from "@/components/jeugd/Grafieken";
 import { Verslag } from "@/components/jeugd/Verslag";
-import { GROEP_NAAM } from "@/lib/jeugd/vragen";
-import { besprokenZetten, gesprekVerplichten, trainerBewaren } from "../../../../evaluatie-acties";
+import { GROEP_NAAM, KEEPER_VANAF } from "@/lib/jeugd/vragen";
+import { besprokenZetten, gesprekVerplichten, keeperZetten, trainerBewaren } from "../../../../evaluatie-acties";
 import { Balk, Kaart, Portret, tijdstip } from "../../../../Onderdelen";
 import { rondeVoorPagina } from "../../gedeeld";
 
@@ -36,6 +39,7 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
   const sp = mijn.find((e) => e.rol === "speler");
   const ou = mijn.find((e) => e.rol === "ouders");
   const inst = instellingen(r);
+  const profiel = profielVan(tr, r);
 
   // Vorige en volgende speler van dezelfde ploeg, voor snel doorklikken.
   const ploegIds = alle
@@ -87,17 +91,19 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
           <h1 className="font-display text-3xl font-bold uppercase leading-none">{naam}</h1>
           <p className="text-sm text-inkt-700">
             {kort.get(tr.ploeg_id)} · {leeftijd(s.geboortedatum) ?? "?"} jaar · vragen voor {GROEP_NAAM[tr.groep]}
+            {profiel.keeper && profiel.u >= KEEPER_VANAF && <> · keeper</>}
             {tr.ingevuld_door && <> · laatst bewaard door {tr.ingevuld_door}, {tijdstip(tr.bijgewerkt)}</>}
           </p>
+          {profiel.u >= KEEPER_VANAF && <KeeperKnop actie={keeperZetten} ronde={id} speler={spelerId} aan={isKeeper(r, spelerId)} />}
         </div>
       </section>
 
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="grid content-start gap-5">
           <EvaluatieFormulier
-            key={tr.id}
+            key={`${tr.id}-${profiel.keeper ? "k" : "v"}`}
             rol="trainer"
-            groep={tr.groep}
+            profiel={profiel}
             inst={inst}
             start={tr.antwoorden ?? {}}
             verborgen={{ id: tr.id }}
@@ -151,20 +157,25 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
         </div>
 
         <aside className="grid content-start gap-5">
+          {tr.ingediend && sp?.ingediend && (
+            <Kaart titel="Trainer naast speler">
+              <Vergelijking trainer={tr.antwoorden} speler={sp.antwoorden} inst={inst} />
+            </Kaart>
+          )}
           <Kaart titel="Aanwezig dit seizoen" rechts={<span className="text-xs text-inkt-600">volgens Spond</span>}>
             <Balk label="Trainingen" telling={a?.training} />
             <Balk label="Wedstrijden" telling={a?.wedstrijd} />
           </Kaart>
           <Kaart titel="Zelfevaluatie speler" rechts={<span className="text-xs text-inkt-600">{sp?.ingediend ? "ingevuld" : "nog niet ingevuld"}</span>}>
             {sp?.ingediend ? (
-              <Verslag rol="speler" groep={sp.groep} inst={inst} a={sp.antwoorden} />
+              <Verslag rol="speler" profiel={profielVan(sp, r)} inst={inst} a={sp.antwoorden} />
             ) : (
               <p className="text-sm text-inkt-600">Verschijnt hier zodra {s.voornaam} het formulier indient.</p>
             )}
           </Kaart>
           <Kaart titel="Ouders" rechts={<span className="text-xs text-inkt-600">{ou?.ingediend ? `ingevuld${ou.ingevuld_door ? ` door ${ou.ingevuld_door}` : ""}` : "nog niet ingevuld"}</span>}>
             {ou?.ingediend ? (
-              <Verslag rol="ouders" groep={ou.groep} inst={inst} a={ou.antwoorden} vertrouwelijk={coordinatorZicht} />
+              <Verslag rol="ouders" profiel={profielVan(ou, r)} inst={inst} a={ou.antwoorden} vertrouwelijk={coordinatorZicht} />
             ) : (
               <p className="text-sm text-inkt-600">Verschijnt hier zodra de ouders het formulier indienen.</p>
             )}

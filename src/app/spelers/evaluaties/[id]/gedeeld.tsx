@@ -28,10 +28,10 @@ export function Stappen({ id, stap }: { id: string; stap: 1 | 2 | 3 }) {
         <Link href={`/spelers/evaluaties/${id}`} className={klasse(1)}>1 Ploeg en datum</Link>
       </li>
       <li>
-        <Link href={`/spelers/evaluaties/${id}/vragen`} className={klasse(2)}>2 Vragen kiezen</Link>
+        <Link href={`/spelers/evaluaties/${id}/vragen`} className={klasse(2)}>2 Vragen</Link>
       </li>
       <li>
-        <Link href={`/spelers/evaluaties/${id}/overzicht`} className={klasse(3)}>3 Overzicht en versturen</Link>
+        <Link href={`/spelers/evaluaties/${id}/overzicht`} className={klasse(3)}>3 Overzicht en online zetten</Link>
       </li>
     </ol>
   );

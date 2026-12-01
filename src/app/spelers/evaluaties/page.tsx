@@ -50,7 +50,7 @@ export default async function Evaluaties() {
           {zichtbaar.map((r) => {
             const t = tel.get(r.id) ?? {};
             const status =
-              r.status === "concept" ? "Nog niet verstuurd" : isOpen(r) ? `Open tot ${datumLang(r.open_tot)}` : r.open_tot < d ? "Afgesloten" : "Verstuurd";
+              r.status === "concept" ? "Nog niet online" : isOpen(r) ? `Open tot ${datumLang(r.open_tot)}` : r.open_tot < d ? "Afgesloten" : "Online";
             const magWeg = ik.beheerder || (r.ploegen.length > 0 && r.ploegen.every((p) => magPloeg(ik, p)));
             const ingevuld = Object.values(t).some((x) => x.klaar > 0);
             return (

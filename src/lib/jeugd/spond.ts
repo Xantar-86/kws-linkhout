@@ -101,6 +101,12 @@ export function korteNaam(naam: string): string {
   return naam.split("(")[0].replace(/\bKWS\b/i, "").trim() || naam;
 }
 
+/** De geboortejaren uit "U16-U17 (º2011-º2012) KWS": [2011, 2012]. Geen jaren: null. */
+export function geboortejaren(naam: string): [number, number] | null {
+  const jaren = [...(naam.match(/\(([^)]*)\)/)?.[1] ?? "").matchAll(/(\d{4})/g)].map((m) => Number(m[1]));
+  return jaren.length ? [Math.min(...jaren), Math.max(...jaren)] : null;
+}
+
 function volgorde(kort: string): number {
   const m = kort.match(/U\s?(\d+)/i);
   return m ? Number(m[1]) : 99;
@@ -192,11 +198,41 @@ async function ronde(aanmelding: Aanmelding, volledig: boolean): Promise<SyncRes
   }
 
   // Leden: wie een rol heeft (trainer, afgevaardigde, ...) is staf, de rest speler.
+  // Spelers die ook een (jongere) ploeg trainen gebeurt vaak: in Spond zitten
+  // ze in hun eigen ploeg en in die van hun ploegje, met de rol Trainer. Ze
+  // blijven staf, maar zijn ook speler in hun eigen ploeg:
+  // 1. de ploeg(en) waar hun geboortejaar bij past;
+  // 2. past er geen (iemand die een jaar hoger speelt), en zijn ze zelf nog
+  //    jeugdleeftijd, dan de oudste ploeg waarin ze zitten. Een volwassen
+  //    trainer wordt nooit speler.
   const rolNaam = new Map((groep.roles ?? []).map((r) => [r.id, r.name]));
+  const jaren = new Map(ploegen.map((p) => [p.id, geboortejaren(p.name)]));
+  const uVan = new Map(ploegen.map((p) => [p.id, volgorde(korteNaam(p.name))]));
+  const seizoensjaar = seizoensbegin(start).getUTCFullYear() + 1;
   const jeugdLeden = groep.members.filter((m) => (m.subGroups ?? []).some((s) => ploegIds.has(s)));
+  const spelerPloegen = (m: SpondLid): string[] => {
+    const eigen = (m.subGroups ?? []).filter((s) => ploegIds.has(s));
+    if (!(m.roles ?? []).length) return eigen;
+    const jaar = Number(datum(m.dateOfBirth)?.slice(0, 4));
+    if (!jaar || seizoensjaar - jaar > 19) return [];
+    const passend = eigen.filter((s) => {
+      const j = jaren.get(s);
+      return j !== null && j !== undefined && jaar >= j[0] && jaar <= j[1];
+    });
+    if (passend.length) return passend;
+    // Hoger spelen kan, veel lager niet: wie enkel nog een jonger ploegje
+    // traint, wordt daar geen speler.
+    const leeftijd = seizoensjaar - jaar;
+    const oudste = [...eigen].sort((a, b) => (uVan.get(b) ?? 0) - (uVan.get(a) ?? 0))[0];
+    const u = oudste ? (uVan.get(oudste) ?? 99) : 99;
+    return u < 99 && u >= leeftijd - 1 ? [oudste] : [];
+  };
   const staf = jeugdLeden.filter((m) => (m.roles ?? []).length);
-  const spelers = jeugdLeden.filter((m) => !(m.roles ?? []).length);
+  const spelers = jeugdLeden.filter((m) => spelerPloegen(m).length);
   const spelerIds = new Set(spelers.map((s) => s.id));
+  // Spelers die ook trainer zijn: de trainingen en wedstrijden van het
+  // ploegje dat ze zelf trainen tellen niet als hun eigen aanwezigheid.
+  const enkelEigenPloeg = new Map(spelers.filter((m) => (m.roles ?? []).length).map((m) => [m.id, new Set(spelerPloegen(m))]));
 
   await inStukken(spelers, 200, async (stuk) => {
     const { error } = await db()
@@ -207,7 +243,7 @@ async function ronde(aanmelding: Aanmelding, volledig: boolean): Promise<SyncRes
           voornaam: m.firstName?.trim() ?? "",
           achternaam: m.lastName?.trim() ?? "",
           geboortedatum: datum(m.dateOfBirth),
-          ploegen: (m.subGroups ?? []).filter((s) => ploegIds.has(s)),
+          ploegen: spelerPloegen(m),
           email: m.email ?? null,
           gsm: m.phoneNumber ?? null,
           ouders: (m.guardians ?? []).map((o) => ({
@@ -232,7 +268,7 @@ async function ronde(aanmelding: Aanmelding, volledig: boolean): Promise<SyncRes
         stuk.map((m) => ({
           speler_id: m.id,
           seizoen,
-          ploegen: (m.subGroups ?? []).filter((s) => ploegIds.has(s)),
+          ploegen: spelerPloegen(m),
           bijgewerkt: start.toISOString(),
         })),
       );
@@ -333,8 +369,13 @@ async function ronde(aanmelding: Aanmelding, volledig: boolean): Promise<SyncRes
   for (const a of uniek) {
     if (!jeugdIds.has(a.id)) continue;
     const r = a.responses ?? {};
+    const voor = (a.recipients?.group?.subGroups ?? []).map((s) => s.id);
+    const telt = (id: string) => {
+      const eigen = enkelEigenPloeg.get(id);
+      return !eigen || voor.length === 0 || voor.some((p) => eigen.has(p));
+    };
     const zet = (ids: string[] | undefined, status: string) => {
-      for (const id of ids ?? []) if (spelerIds.has(id)) aanwezig.push({ activiteit_id: a.id, speler_id: id, status });
+      for (const id of ids ?? []) if (spelerIds.has(id) && telt(id)) aanwezig.push({ activiteit_id: a.id, speler_id: id, status });
     };
     zet(r.unansweredIds, "geen_antwoord");
     zet(r.unconfirmedIds, "geen_antwoord");
