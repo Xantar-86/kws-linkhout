@@ -47,8 +47,6 @@ import { SPONSORS } from "@/lib/sponsors";
 
 /** Affiches die om beurten schermvullend verschijnen; leeg = geen. */
 const AFFICHES: { beeld: string; seconden: number }[] = [
-  { beeld: "/images/tv/wafelverkoop-2026.jpg", seconden: 20 },
-  { beeld: "/images/tv/poetshulp-2026.jpg", seconden: 10 },
   { beeld: "/images/tv/vrijwilligers-2026.jpg", seconden: 10 },
   // Opleiding op 14/12/2026; daarna weghalen.
   { beeld: "/images/tv/hartveilige-club-2026.jpg", seconden: 20 },
