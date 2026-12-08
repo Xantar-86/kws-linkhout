@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { db } from "@/lib/supabase";
-import { magPloeg } from "@/lib/jeugd/toegang";
+import { magMailen, magPloeg } from "@/lib/jeugd/toegang";
+import { mailsVanRonde, mailsVandaag, planVoorPloeg, type MailRij, type PloegPlan } from "@/lib/jeugd/clubmail-versturen";
+import { MAILS_PER_DAG, maakClubMail, type ClubMailPlan } from "@/lib/jeugd/clubmail";
 import { SPELER_VELDEN, metContacten, siteFoto, type Speler } from "@/lib/jeugd/gegevens";
 import { evaluatiesVanRonde, gesprekVoor, isKeeper, isOpen, status, vandaag, zorgVoorEvaluaties, type Evaluatie } from "@/lib/jeugd/evaluatie";
 import { KEEPER_VANAF, groepVanPloeg, type Groep } from "@/lib/jeugd/vragen";
 import type { Uitnodiging } from "@/lib/jeugd/uitnodiging";
 import { basisUrl } from "@/lib/jeugd/url";
-import { GesprekVerplicht, KeeperKnop, LinkKnoppen, MailVoorbeeld, RondeAanpassen, VerwijderRonde } from "@/components/jeugd/Formulieren";
-import { gesprekVerplichten, keeperZetten, rondeAanpassen, rondeVerwijderen } from "../../evaluatie-acties";
-import { Kaart, Portret, datumLang } from "../../Onderdelen";
+import { ClubMailVoorbeeld, GesprekVerplicht, KeeperKnop, LinkKnoppen, PloegMailen, RondeAanpassen, VerwijderRonde } from "@/components/jeugd/Formulieren";
+import { gesprekVerplichten, keeperZetten, ploegMailen, rondeAanpassen, rondeVerwijderen } from "../../evaluatie-acties";
+import { Kaart, Portret, datumLang, tijdstip } from "../../Onderdelen";
 import { Stappen, rondeVoorPagina } from "./gedeeld";
 
 const CHIP: Record<string, { tekst: string; kleur: string }> = {
@@ -67,6 +69,34 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
   const tot = datumLang(r.open_tot);
   const heeftAntwoorden = evals.some((e) => status(e) !== "leeg");
 
+  // Versturen via info@kwslinkhout.be: enkel coördinator, bestuur en beheerder.
+  const mailPloegen = open ? zichtbaar.filter((p) => magMailen(ik, p)) : [];
+  const [mails, vandaagVerstuurd] = await Promise.all([
+    mailsVanRonde(id),
+    mailPloegen.length ? mailsVandaag() : Promise.resolve(0),
+  ]);
+  const vrij = Math.max(0, MAILS_PER_DAG - vandaagVerstuurd);
+  const plannen = new Map<string, PloegPlan>(
+    await Promise.all(mailPloegen.map(async (p) => [p, await planVoorPloeg(r, p, kort.get(p), basis, mails)] as const)),
+  );
+  const gemaild = new Map<string, MailRij[]>();
+  for (const m of mails) if (m.status === "verstuurd") gemaild.set(m.speler_id, [...(gemaild.get(m.speler_id) ?? []), m]);
+  /** Drie soorten mail als voorbeeld, met de gegevens van een echte speler van de ploeg. */
+  const clubVoorbeelden = (plan: PloegPlan | undefined, ploegNaam: string) => {
+    if (!plan) return [];
+    const soorten: [string, (m: ClubMailPlan) => boolean][] = [
+      ["Aan de ouders (beide links)", (m) => Boolean(m.links.speler && m.links.ouders)],
+      ["Aan de speler zelf", (m) => Boolean(m.links.speler && !m.links.ouders)],
+      ["Aan de ouders (enkel hun vragen)", (m) => Boolean(m.links.ouders && !m.links.speler)],
+    ];
+    return soorten.flatMap(([label, past]) => {
+      const m = plan.mails.find(past);
+      if (!m) return [];
+      const x = maakClubMail(m, { ploeg: ploegNaam, ronde: r.naam, tot, basis, vertrouwelijk: true });
+      return [{ label, onderwerp: x.onderwerp, html: x.html }];
+    });
+  };
+
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -108,16 +138,8 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
           vertrouwelijk: true,
           gesprek: gesprekVoor(r, spelerId),
         });
-        const eerste = rijen[0];
-        const voorbeelden = eerste
-          ? [
-              {
-                label: ploegGroep === "oud" ? "Mail aan de speler" : "Mail voor de speler",
-                u: uitnodiging("speler", eerste.s.id, eerste.s.voornaam, eerste.v.speler?.token ?? "voorbeeld", ploegGroep),
-              },
-              { label: "Mail aan de ouders", u: uitnodiging("ouders", eerste.s.id, eerste.s.voornaam, eerste.v.ouders?.token ?? "voorbeeld", ploegGroep) },
-            ]
-          : [];
+        const plan = plannen.get(ploegId);
+        const zonderAdres = new Set(plan?.zonderAdres ?? []);
 
         return (
           <Kaart
@@ -130,12 +152,23 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
               </span>
             }
           >
-            {open && (
+            {open && !plan && (
               <p className="text-sm text-inkt-700">
-                Stuur elke speler en ouder zijn eigen link met de knoppen bij de speler. Een link werkt enkel voor die ene speler.
+                De spelers en ouders krijgen hun link per mail van info@kwslinkhout.be, verstuurd door de jeugdcoördinator. Jij vult per speler je eigen
+                evaluatie in met de knop Invullen.
               </p>
             )}
-            {open && <MailVoorbeeld voorbeelden={voorbeelden} />}
+            {open && plan && (
+              <>
+                <PloegMailen actie={ploegMailen} ronde={id} ploeg={ploegId} ploegNaam={ploegNaam} aantal={plan.mails.length} vrij={vrij} perDag={MAILS_PER_DAG} />
+                {plan.zonderAdres.length > 0 && (
+                  <p className="text-sm text-amber-900">
+                    Zonder mailadres in Spond: {plan.zonderAdres.join(", ")}. Voeg een contact toe op de fiche of stuur hun link met de knoppen hieronder.
+                  </p>
+                )}
+                <ClubMailVoorbeeld mails={clubVoorbeelden(plan, ploegNaam)} />
+              </>
+            )}
             <ul className="grid divide-y divide-zand-100">
               {rijen.map(({ s, v }) => {
                 const naam = `${s.voornaam} ${s.achternaam}`;
@@ -145,10 +178,21 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
                 const spelerOntvangers = oud && (s.gsm || s.email) ? [{ naam: s.voornaam, gsm: s.gsm, email: s.email }] : ouders;
                 return (
                   <li key={s.id} className="grid gap-3 py-3 lg:grid-cols-[13rem_12rem_minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
-                    <Link href={`/spelers/speler/${s.id}`} className="flex items-center gap-3 font-medium hover:text-primary-700">
-                      <Portret foto={siteFoto(s)} naam={naam} grootte={36} />
-                      {naam}
-                    </Link>
+                    <div className="grid gap-1">
+                      <Link href={`/spelers/speler/${s.id}`} className="flex items-center gap-3 font-medium hover:text-primary-700">
+                        <Portret foto={siteFoto(s)} naam={naam} grootte={36} />
+                        {naam}
+                      </Link>
+                      {gemaild.has(s.id) ? (
+                        <span className="text-xs text-emerald-800">
+                          Gemaild op {tijdstip(gemaild.get(s.id)![0].aangemaakt)} ({gemaild.get(s.id)!.length} {gemaild.get(s.id)!.length === 1 ? "adres" : "adressen"})
+                        </span>
+                      ) : zonderAdres.has(naam) ? (
+                        <span className="text-xs text-amber-800">Geen mailadres</span>
+                      ) : open ? (
+                        <span className="text-xs text-inkt-500">Nog niet gemaild</span>
+                      ) : null}
+                    </div>
                     <div className="grid gap-1">
                       <span className="text-xs text-inkt-600">Trainer</span>
                       <span className="flex flex-wrap items-center gap-2">
@@ -176,7 +220,7 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
                       <span className="flex items-center gap-2 text-xs text-inkt-600">
                         Speler <Chip s={status(v.speler)} />
                       </span>
-                      {open && v.speler?.token && (
+                      {open && plan && zonderAdres.has(naam) && v.speler?.token && (
                         <LinkKnoppen
                           link={`${basis}/evaluatie/${v.speler.token}`}
                           bericht={
@@ -202,7 +246,7 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
                           </span>
                         )}
                       </span>
-                      {open && v.ouders?.token && (
+                      {open && plan && zonderAdres.has(naam) && v.ouders?.token && (
                         <LinkKnoppen
                           link={`${basis}/evaluatie/${v.ouders.token}`}
                           bericht={`Dag, hier zijn de vragen voor de ouders bij de evaluatie van ${s.voornaam} bij KWS Linkhout. Graag invullen tegen ${tot}:`}
@@ -210,7 +254,7 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
                           uitnodiging={uitnodiging("ouders", s.id, s.voornaam, v.ouders.token, groep)}
                         />
                       )}
-                      {open && !s.ouders.length && <span className="text-xs text-inkt-600">Geen ouders in Spond: kopieer de link.</span>}
+
                     </div>
                   </li>
                 );

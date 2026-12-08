@@ -25,6 +25,9 @@ import { seizoenNaam } from "@/lib/jeugd/spond";
 import type { Staat } from "./acties";
 import { basisUrl } from "@/lib/jeugd/url";
 import { leestVertrouwelijk, meld, vertrouwelijkeTekst } from "@/lib/jeugd/vertrouwelijk";
+import { verstuurPloeg } from "@/lib/jeugd/clubmail-versturen";
+import { magMailen } from "@/lib/jeugd/toegang";
+import { datumLang } from "./Onderdelen";
 
 const DATUM = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -481,4 +484,21 @@ export async function contactVerwijderen(_vorige: Staat, form: FormData): Promis
   if (error) return { fout: `Verwijderen mislukt: ${error.message}` };
   revalidatePath("/spelers", "layout");
   return { ok: "Verwijderd." };
+}
+
+// ---------------------------------------------------------------------------
+// Versturen via info@kwslinkhout.be: per ploeg, door de coördinator of het bestuur.
+
+export async function ploegMailen(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisGebruiker();
+  const r = await leesRonde(String(form.get("ronde") ?? ""));
+  const ploegId = String(form.get("ploeg") ?? "");
+  if (!r || !r.ploegen.includes(ploegId)) return { fout: "Evaluatie of ploeg niet gevonden." };
+  if (!magMailen(ik, ploegId)) return { fout: "Enkel de jeugdcoördinator of het bestuur verstuurt de evaluaties." };
+  if (!isOpen(r)) return { fout: "Deze evaluatie staat niet open: er kan niets verstuurd worden." };
+  const { data: p } = await db().from("jeugd_ploegen").select("kort").eq("id", ploegId).maybeSingle();
+  const tot = datumLang(r.open_tot);
+  const uit = await verstuurPloeg({ r, ploegId, ploegKort: (p?.kort as string) ?? "Ploeg", basis: await basisUrl(), tot, door: ik.naam });
+  revalidatePath(`/spelers/evaluaties/${r.id}`);
+  return uit.ok ? { ok: uit.bericht } : { fout: uit.bericht };
 }

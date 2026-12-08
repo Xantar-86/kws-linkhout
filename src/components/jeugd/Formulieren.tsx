@@ -151,7 +151,7 @@ export function Versturen({ actie, id, tot, aantal }: { actie: Actie; id: string
       <Melding staat={staat} />
       {zeker ? (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm">Zodra de evaluatie online staat, liggen de vragen vast. Er vertrekt niets: je stuurt de links daarna zelf door. Klaar?</span>
+          <span className="text-sm">Zodra de evaluatie online staat, liggen de vragen vast. Er vertrekt nog niets: de jeugdcoördinator verstuurt de mails daarna per ploeg via info@kwslinkhout.be. Klaar?</span>
           <button className={knop} disabled={bezig}>{bezig ? "Bezig..." : `Ja, zet online en maak de links voor ${aantal} spelers`}</button>
           <button type="button" className={knopLicht} onClick={() => setZeker(false)}>Nee, nog aanpassen</button>
         </div>
@@ -374,65 +374,6 @@ export function LinkKnoppen({
         </p>
       )}
     </div>
-  );
-}
-
-/** Toont de trainer hoe de uitnodigingsmail eruitziet. */
-export function MailVoorbeeld({ voorbeelden }: { voorbeelden: { label: string; u: Uitnodiging }[] }) {
-  const [keuze, setKeuze] = useState(0);
-  const [hoogte, setHoogte] = useState(900);
-  const kader = useRef<HTMLIFrameElement>(null);
-  // Het kader groeit mee met de mail, zodat de volledige mail zonder schuifbalk zichtbaar is.
-  const meet = useCallback(() => {
-    // De mail zelf meten, niet het document: dat is minstens zo hoog als het kader en zou nooit krimpen.
-    const mail = kader.current?.contentDocument?.body?.firstElementChild;
-    const h = mail ? Math.ceil(mail.getBoundingClientRect().height) : 0;
-    if (h > 0) setHoogte(h + 2);
-  }, []);
-  useEffect(() => {
-    window.addEventListener("resize", meet);
-    return () => window.removeEventListener("resize", meet);
-  }, [meet]);
-  if (!voorbeelden.length) return null;
-  const m = maakUitnodiging(voorbeelden[keuze].u);
-  return (
-    <details className="rounded-lg border border-zand-200 bg-zand-50 text-sm" onToggle={() => requestAnimationFrame(meet)}>
-      <summary className="cursor-pointer px-3 py-2 font-medium text-inkt-800">Zo ziet de mail eruit</summary>
-      <div className="grid gap-2 px-3 pb-3">
-        <p className="text-inkt-700">
-          De mailknop zet deze opgemaakte mail op het klembord en opent een lege mail met ontvanger en onderwerp. Plak de mail met Ctrl+V en
-          verstuur hem vanuit je eigen mailbox: antwoorden komen zo rechtstreeks bij jou.
-        </p>
-        {voorbeelden.length > 1 && (
-          <div className="flex flex-wrap gap-1.5">
-            {voorbeelden.map((v, i) => (
-              <button
-                key={v.label}
-                type="button"
-                onClick={() => setKeuze(i)}
-                className={`rounded-md px-2 py-1 text-xs font-medium ${i === keuze ? "bg-inkt-900 text-white" : "border border-zand-300 bg-white"}`}
-              >
-                {v.label}
-              </button>
-            ))}
-          </div>
-        )}
-        <p className="text-xs text-inkt-600">Onderwerp: {m.onderwerp}</p>
-        <iframe
-          ref={kader}
-          title="Voorbeeld van de mail"
-          srcDoc={`<body style="margin:0">${m.html}</body>`}
-          onLoad={() => {
-            meet();
-            // Het logo laadt soms later en maakt de mail dan nog iets hoger.
-            setTimeout(meet, 400);
-          }}
-          scrolling="no"
-          style={{ height: hoogte }}
-          className="w-full overflow-hidden rounded-md border border-zand-200 bg-white"
-        />
-      </div>
-    </details>
   );
 }
 
@@ -663,5 +604,129 @@ export function KeeperKnop({ actie, ronde, speler, aan }: { actie: Actie; ronde:
       </button>
       {staat?.fout && <span className="text-xs text-primary-800">{staat.fout}</span>}
     </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Versturen via info@kwslinkhout.be
+
+/**
+ * Verstuurt de mails van één ploeg in één keer via info@kwslinkhout.be. Past de
+ * ploeg vandaag niet meer volledig binnen het daglimiet, dan kan het niet.
+ */
+export function PloegMailen({
+  actie,
+  ronde,
+  ploeg,
+  ploegNaam,
+  aantal,
+  vrij,
+  perDag,
+}: {
+  actie: Actie;
+  ronde: string;
+  ploeg: string;
+  ploegNaam: string;
+  aantal: number;
+  vrij: number;
+  perDag: number;
+}) {
+  const [staat, verstuur, bezig] = useActionState(actie, null);
+  // De bevestiging hoort bij de toestand waarin ze gevraagd werd: na het versturen staat de gewone knop er weer.
+  const [zekerBij, setZekerBij] = useState<Staat | undefined>(undefined);
+  const zeker = zekerBij === staat;
+  const setZeker = (ja: boolean) => setZekerBij(ja ? staat : undefined);
+  const past = aantal <= vrij;
+  return (
+    <div className="grid gap-2 rounded-lg border border-zand-200 bg-zand-50 p-3">
+      {aantal === 0 ? (
+        <p className="text-sm text-inkt-700">Iedereen van {ploegNaam} met een mailadres kreeg zijn mail via info@kwslinkhout.be.</p>
+      ) : !past ? (
+        <p className="text-sm text-inkt-800">
+          {ploegNaam} heeft nog <strong>{aantal}</strong> {aantal === 1 ? "mail" : "mails"} nodig, maar vandaag zijn er nog maar <strong>{vrij}</strong> van de {perDag} vrij.
+          Alle mails van een ploeg vertrekken samen: verstuur deze ploeg morgen.
+        </p>
+      ) : (
+        <form action={verstuur} className="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="ronde" value={ronde} />
+          <input type="hidden" name="ploeg" value={ploeg} />
+          {!zeker ? (
+            <button type="button" onClick={() => setZeker(true)} className={knop} disabled={bezig}>
+              Mails versturen naar {ploegNaam} ({aantal})
+            </button>
+          ) : (
+            <>
+              <span className="text-sm text-inkt-800">
+                Er vertrekken nu {aantal} {aantal === 1 ? "mail" : "mails"} vanaf info@kwslinkhout.be naar de spelers en ouders van {ploegNaam}. Klaar?
+              </span>
+              <button className={knop} disabled={bezig}>
+                {bezig ? "Bezig met versturen..." : "Ja, versturen"}
+              </button>
+              {!bezig && (
+                <button type="button" onClick={() => setZeker(false)} className={knopLicht}>
+                  Nee
+                </button>
+              )}
+            </>
+          )}
+        </form>
+      )}
+      <p className="text-xs text-inkt-600">
+        Vandaag nog {vrij} van de {perDag} evaluatiemails vrij. Antwoorden op de mail komen in de mailbox van info@kwslinkhout.be.
+      </p>
+      <Melding staat={staat} />
+    </div>
+  );
+}
+
+/** Voorbeeld van de mails die de club verstuurt, al opgemaakt op de server. */
+export function ClubMailVoorbeeld({ mails }: { mails: { label: string; onderwerp: string; html: string }[] }) {
+  const [keuze, setKeuze] = useState(0);
+  const [hoogte, setHoogte] = useState(900);
+  const kader = useRef<HTMLIFrameElement>(null);
+  const meet = useCallback(() => {
+    const mail = kader.current?.contentDocument?.body?.firstElementChild;
+    const h = mail ? Math.ceil(mail.getBoundingClientRect().height) : 0;
+    if (h > 0) setHoogte(h + 2);
+  }, []);
+  useEffect(() => {
+    window.addEventListener("resize", meet);
+    return () => window.removeEventListener("resize", meet);
+  }, [meet]);
+  if (!mails.length) return null;
+  const m = mails[Math.min(keuze, mails.length - 1)];
+  return (
+    <details className="rounded-lg border border-zand-200 bg-white text-sm" onToggle={() => requestAnimationFrame(meet)}>
+      <summary className="cursor-pointer px-3 py-2 font-medium text-inkt-800">Zo ziet de mail eruit</summary>
+      <div className="grid gap-2 px-3 pb-3">
+        {mails.length > 1 && (
+          <div className="flex flex-wrap gap-1.5">
+            {mails.map((v, i) => (
+              <button
+                key={v.label}
+                type="button"
+                onClick={() => setKeuze(i)}
+                className={`rounded-md px-2 py-1 text-xs font-medium ${i === keuze ? "bg-inkt-900 text-white" : "border border-zand-300 bg-white"}`}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <p className="text-xs text-inkt-600">Van: KWS Linkhout &lt;info@kwslinkhout.be&gt; · Onderwerp: {m.onderwerp}</p>
+        <iframe
+          ref={kader}
+          title="Voorbeeld van de mail"
+          srcDoc={`<body style="margin:0">${m.html}</body>`}
+          onLoad={() => {
+            meet();
+            setTimeout(meet, 400);
+          }}
+          scrolling="no"
+          style={{ height: hoogte }}
+          className="w-full overflow-hidden rounded-md border border-zand-200 bg-white"
+        />
+      </div>
+    </details>
   );
 }

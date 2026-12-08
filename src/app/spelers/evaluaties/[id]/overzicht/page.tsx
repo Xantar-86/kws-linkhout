@@ -96,8 +96,8 @@ export default async function Overzicht({ params }: { params: Promise<{ id: stri
 
       <Kaart titel="Online zetten">
         <p className="text-sm text-inkt-700">
-          Online zetten verstuurt nog niets. Het maakt voor elke speler en elke ouder een eigen link aan. Die stuur je daarna zelf door
-          via WhatsApp of mail, met één klik per persoon. Wat ze invullen, komt meteen op de fiche van de juiste speler.
+          Online zetten verstuurt nog niets. Het maakt voor elke speler en elke ouder een eigen link aan. Daarna verstuurt de
+          jeugdcoördinator de mails per ploeg via info@kwslinkhout.be. Wat ze invullen, komt meteen op de fiche van de juiste speler.
         </p>
         <Versturen actie={rondeVersturen} id={id} tot={r.open_tot} aantal={count ?? 0} />
       </Kaart>

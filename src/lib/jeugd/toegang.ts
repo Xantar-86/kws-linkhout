@@ -154,6 +154,14 @@ export function magPloeg(g: Gebruiker, ploegId: string): boolean {
   return g.rol === "bestuur" || g.beheerder || g.ploegen.includes(ploegId);
 }
 
+/**
+ * Mag deze gebruiker de evaluatiemails van de ploeg versturen via info@?
+ * Enkel de jeugdcoördinator, het bestuur en de beheerder; trainers niet.
+ */
+export function magMailen(g: Gebruiker, ploegId: string): boolean {
+  return (g.beheerder || g.rol !== "trainer") && magPloeg(g, ploegId);
+}
+
 /** Mag deze gebruiker de speler zien (via een van zijn ploegen)? */
 export function magSpeler(g: Gebruiker, spelerPloegen: string[]): boolean {
   return spelerPloegen.some((p) => magPloeg(g, p));

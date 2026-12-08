@@ -127,15 +127,48 @@ function inhoud(u: Uitnodiging, aan: string) {
 
 export function maakUitnodiging(u: Uitnodiging, aan = ""): { onderwerp: string; html: string; tekst: string } {
   const t = inhoud(u, aan);
-  const ondertekening = `Sportieve groeten,\n${u.trainer}\nTrainer ${u.ploeg}, KWS Linkhout`;
+  return bouwMail({
+    ...t,
+    knoppen: [{ tekst: t.knop, link: u.link }],
+    ploeg: u.ploeg,
+    ronde: u.ronde,
+    tot: u.tot,
+    basis: u.basis,
+    naam: u.trainer,
+    functie: `Trainer ${u.ploeg}, KWS Linkhout`,
+  });
+}
+
+export type MailInhoud = {
+  onderwerp: string;
+  titel: string;
+  groet: string;
+  intro: string[];
+  /** Een of meer knoppen; met een label en uitleg erboven als het er meer zijn. */
+  knoppen: { tekst: string; link: string; label?: string; uitleg?: string }[];
+  stappen: string[];
+  daarna: string;
+  persoonlijk: string;
+  vraag: string;
+  ploeg: string;
+  ronde: string;
+  tot: string;
+  basis: string;
+  /** Ondertekening: naam en functie. */
+  naam: string;
+  functie: string;
+};
+
+/** De opgemaakte evaluatiemail (html en gewone tekst), in de stijl van de clubmails. */
+export function bouwMail(t: MailInhoud): { onderwerp: string; html: string; tekst: string } {
+  const ondertekening = `Sportieve groeten,\n${t.naam}\n${t.functie}`;
 
   const tekst = [
     t.groet,
     "",
     ...t.intro.flatMap((p) => [p, ""]),
-    `Invullen kan tot en met ${u.tot}:`,
-    u.link,
-    "",
+    `Invullen kan tot en met ${t.tot}:`,
+    ...t.knoppen.flatMap((k) => (t.knoppen.length > 1 ? [`${k.label ?? k.tekst}:`, k.link, ""] : [k.link, ""])),
     "Zo werkt het:",
     ...t.stappen.map((s, i) => `${i + 1}. ${s}`),
     "",
@@ -150,6 +183,16 @@ export function maakUitnodiging(u: Uitnodiging, aan = ""): { onderwerp: string; 
   const p = (s: string, extra = "") =>
     `<p style="margin:0 0 12px 0;font-size:15px;line-height:1.65;color:${TEKST};${extra}">${ontsnap(s)}</p>`;
 
+  const knop = (k: MailInhoud["knoppen"][number]) => `${
+    k.label ? `<div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:${GRIJS};margin:10px 0 4px 0">${ontsnap(k.label)}</div>` : ""
+  }${k.uitleg ? `<p style="margin:0 0 8px 0;font-size:14px;line-height:1.55;color:${TEKST}">${ontsnap(k.uitleg)}</p>` : ""}
+      <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:4px 0 6px 0"><tr>
+        <td bgcolor="${ROOD}" style="background:${ROOD};border-radius:10px">
+          <a href="${ontsnap(k.link)}" style="display:inline-block;padding:13px 22px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none">${ontsnap(k.tekst)} &rarr;</a>
+        </td>
+      </tr></table>
+      <p style="margin:0 0 16px 0;font-size:12px;color:${GRIJS}">Werkt de knop niet? Open dan deze link:<br><a href="${ontsnap(k.link)}" style="color:${ROOD};word-break:break-all">${ontsnap(k.link)}</a></p>`;
+
   const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${ZAND}" style="width:100%;border-collapse:collapse;background:${ZAND};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
 <tr><td style="padding:20px 10px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;max-width:600px;margin:0 auto;border-collapse:collapse;background:#ffffff;border-radius:14px;overflow:hidden">
@@ -157,11 +200,11 @@ export function maakUitnodiging(u: Uitnodiging, aan = ""): { onderwerp: string; 
     <td bgcolor="${INKT}" style="background:${INKT};padding:18px 24px">
       <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>
         <td style="padding-right:12px;vertical-align:middle">
-          <img src="${u.basis}/images/kwslinkhout-logo.png" width="44" height="44" alt="KWS Linkhout" style="display:block;width:44px;height:44px">
+          <img src="${t.basis}/images/kwslinkhout-logo.png" width="44" height="44" alt="KWS Linkhout" style="display:block;width:44px;height:44px">
         </td>
         <td style="vertical-align:middle">
           <div style="color:#ffffff;font-size:15px;font-weight:700;letter-spacing:0.02em">K.W.S. LINKHOUT</div>
-          <div style="color:#c9c2c0;font-size:12px">Spelersevaluatie &middot; ${ontsnap(u.ploeg)}</div>
+          <div style="color:#c9c2c0;font-size:12px">Spelersevaluatie &middot; ${ontsnap(t.ploeg)}</div>
         </td>
       </tr></table>
     </td>
@@ -169,17 +212,12 @@ export function maakUitnodiging(u: Uitnodiging, aan = ""): { onderwerp: string; 
   <tr>
     <td style="padding:26px 24px 8px 24px">
       <h1 style="margin:0 0 2px 0;font-size:22px;line-height:1.3;color:${ROOD}">${ontsnap(t.titel)}</h1>
-      <p style="margin:0 0 18px 0;font-size:14px;color:${GRIJS}">${ontsnap(u.ronde)} &middot; invullen tot en met ${ontsnap(u.tot)}</p>
+      <p style="margin:0 0 18px 0;font-size:14px;color:${GRIJS}">${ontsnap(t.ronde)} &middot; invullen tot en met ${ontsnap(t.tot)}</p>
       ${p(t.groet)}
       ${t.intro.map((s) => p(s)).join("\n      ")}
-      <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:8px 0 6px 0"><tr>
-        <td bgcolor="${ROOD}" style="background:${ROOD};border-radius:10px">
-          <a href="${ontsnap(u.link)}" style="display:inline-block;padding:13px 22px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none">${ontsnap(t.knop)} &rarr;</a>
-        </td>
-      </tr></table>
-      <p style="margin:0 0 20px 0;font-size:12px;color:${GRIJS}">Werkt de knop niet? Open dan deze link:<br><a href="${ontsnap(u.link)}" style="color:${ROOD};word-break:break-all">${ontsnap(u.link)}</a></p>
+      ${t.knoppen.map(knop).join("\n      ")}
 
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${ZAND}" style="width:100%;border-collapse:collapse;background:${ZAND};border-radius:12px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${ZAND}" style="width:100%;border-collapse:collapse;background:${ZAND};border-radius:12px;margin-top:4px">
         <tr><td style="padding:14px 16px">
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:${GRIJS};margin-bottom:8px">Zo werkt het</div>
           <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
@@ -203,7 +241,7 @@ export function maakUitnodiging(u: Uitnodiging, aan = ""): { onderwerp: string; 
       </table>
 
       <p style="margin:18px 0 4px 0;font-size:13px;line-height:1.6;color:${GRIJS}">${ontsnap(t.persoonlijk)} ${ontsnap(t.vraag)}</p>
-      <p style="margin:16px 0 18px 0;font-size:15px;line-height:1.6;color:${TEKST}">Sportieve groeten,<br><strong style="color:${INKT}">${ontsnap(u.trainer)}</strong><br><span style="color:${GRIJS};font-size:13px">Trainer ${ontsnap(u.ploeg)}, KWS Linkhout</span></p>
+      <p style="margin:16px 0 18px 0;font-size:15px;line-height:1.6;color:${TEKST}">Sportieve groeten,<br><strong style="color:${INKT}">${ontsnap(t.naam)}</strong><br><span style="color:${GRIJS};font-size:13px">${ontsnap(t.functie)}</span></p>
     </td>
   </tr>
   <tr>

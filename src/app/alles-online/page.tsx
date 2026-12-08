@@ -58,7 +58,7 @@ function lijst(sync: Awaited<ReturnType<typeof laatsteSync>>, aantallen: { toest
         {
           titel: "Evaluaties voor speler en ouders",
           pad: "/spelers/evaluaties",
-          uitleg: "Elke speler en elke ouder krijgt een persoonlijke link per evaluatieronde. De trainer stuurt ze zelf door vanuit het spelersdossier.",
+          uitleg: "Elke speler en elke ouder krijgt een persoonlijke link per evaluatieronde. De jeugdcoördinator verstuurt ze per ploeg in één keer via info@kwslinkhout.be (maximaal 80 mails per dag).",
           stand: "loopt",
           toegang: "persoonlijke link",
         },
@@ -88,7 +88,7 @@ function lijst(sync: Awaited<ReturnType<typeof laatsteSync>>, aantallen: { toest
       uitleg: "Achter aanmelden, voor trainers, coördinatoren en bestuur. Elk ziet enkel zijn eigen ploegen.",
       items: [
         { titel: "Ploegen en spelersfiches", pad: "/spelers", uitleg: `${aantallen.spelers} actieve spelers uit Spond, met aanwezigheid, aandachtspunten en notities.`, stand: "loopt", toegang: "aanmelden" },
-        { titel: "Evaluaties", pad: "/spelers/evaluaties", uitleg: "Rondes per ploeg maken, online zetten, links doorsturen, opvolgen en verslag delen.", stand: "loopt", toegang: "aanmelden" },
+        { titel: "Evaluaties", pad: "/spelers/evaluaties", uitleg: "Rondes per ploeg maken, online zetten, per ploeg mailen via info@, opvolgen en verslag delen.", stand: "loopt", toegang: "aanmelden" },
         { titel: "Toestemmingen beeldmateriaal", pad: "/spelers/toestemmingen", uitleg: "Wie heeft het formulier ingevuld, wie nog niet, met de persoonlijke link om te sturen. Kort adres: /gdpr.", stand: "loopt", toegang: "aanmelden" },
         { titel: "Coördinator", pad: "/spelers/coordinator", uitleg: "Overzicht per speler en de vertrouwelijke opmerkingen van ouders.", stand: "loopt", toegang: "coördinator en bestuur" },
         { titel: "Beheer", pad: "/spelers/beheer", uitleg: "Accounts, Spond-koppeling en meldingen.", stand: "loopt", toegang: "beheerder" },

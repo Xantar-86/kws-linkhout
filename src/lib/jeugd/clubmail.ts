@@ -1,0 +1,215 @@
+import { bouwMail } from "./uitnodiging";
+
+/**
+ * De evaluatiemails die de club zelf verstuurt vanaf info@kwslinkhout.be.
+ *
+ * Per speler en per mailadres vertrekt er precies één mail, met alle links
+ * die voor dat adres bedoeld zijn:
+ * - heeft de speler een eigen mailadres, dan krijgt hij zijn eigen link;
+ * - zonder eigen adres gaat de link van de speler naar de ouders, samen met
+ *   de vragen voor de ouders in dezelfde mail;
+ * - elke ouder krijgt de vragen voor de ouders.
+ * Zo blijft het aantal mails zo klein mogelijk (Resend telt per mail).
+ */
+
+export const MAILS_PER_DAG = 80;
+export const CLUB_ADRES = "info@kwslinkhout.be";
+
+export type Groep = "jong" | "midden" | "oud";
+export type Gesprek = "iedereen" | "kiezen" | "verplicht";
+
+export type ClubMailPlan = {
+  spelerId: string;
+  voornaam: string;
+  adres: string;
+  /** Voornaam voor de aanhef; leeg = "Dag,". */
+  aan: string;
+  /** Het eigen adres van de speler (niet dat van een ouder). */
+  naarSpeler: boolean;
+  groep: Groep;
+  gesprek: Gesprek;
+  links: { speler?: string; ouders?: string };
+};
+
+export type ClubMailContext = { ploeg: string; ronde: string; tot: string; basis: string; vertrouwelijk: boolean };
+
+type Persoon = { naam: string; email: string | null };
+
+const GELDIG = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function adres(e: string | null | undefined): string | null {
+  const a = e?.trim().toLowerCase();
+  return a && GELDIG.test(a) ? a : null;
+}
+
+/**
+ * Welke mails een speler nodig heeft. Adressen die voor deze speler al een
+ * mail kregen (of krijgen), worden overgeslagen.
+ */
+export function planVoorSpeler(o: {
+  spelerId: string;
+  voornaam: string;
+  email: string | null;
+  ouders: Persoon[];
+  groep: Groep;
+  gesprek: Gesprek;
+  spelerLink?: string;
+  oudersLink?: string;
+  al: Set<string>;
+}): { mails: ClubMailPlan[]; zonderAdres: boolean } {
+  const eigen = adres(o.email);
+  const ouders = new Map<string, string>();
+  for (const p of o.ouders) {
+    const a = adres(p.email);
+    // Zonder echte voornaam (bv. "Ouder" of "Mama") gewoon "Dag,".
+    const voornaam = (p.naam ?? "").trim().split(/\s+/)[0] ?? "";
+    if (a && a !== eigen && !ouders.has(a)) ouders.set(a, /^(ouder|mama|papa|moeder|vader|mams|paps)$/i.test(voornaam) ? "" : voornaam);
+  }
+  const perAdres = new Map<string, ClubMailPlan>();
+  const voeg = (a: string, aan: string, naarSpeler: boolean, soort: "speler" | "ouders", link: string) => {
+    const m = perAdres.get(a) ?? { spelerId: o.spelerId, voornaam: o.voornaam, adres: a, aan, naarSpeler, groep: o.groep, gesprek: o.gesprek, links: {} };
+    m.links[soort] = link;
+    perAdres.set(a, m);
+  };
+  if (o.spelerLink) {
+    if (eigen) voeg(eigen, o.voornaam, true, "speler", o.spelerLink);
+    else for (const [a, aan] of ouders) voeg(a, aan, false, "speler", o.spelerLink);
+  }
+  if (o.oudersLink) for (const [a, aan] of ouders) voeg(a, aan, false, "ouders", o.oudersLink);
+  const nodig = [...perAdres.values()];
+  return {
+    mails: nodig.filter((m) => !o.al.has(`${o.spelerId}|${m.adres}`)),
+    zonderAdres: nodig.length === 0 && Boolean(o.spelerLink || o.oudersLink),
+  };
+}
+
+const STAPPEN_EIND = [
+  "Niet in één keer klaar? Klik op Tussentijds bewaren en ga later verder via dezelfde link.",
+  "Klik op Versturen als alles ingevuld is. Tot de einddatum kan je nog aanpassen.",
+];
+const VERTROUWELIJK = " Eén vak is enkel voor de jeugdcoördinator: wat je daar schrijft, krijgt de trainer niet te zien.";
+
+export function maakClubMail(m: ClubMailPlan, c: ClubMailContext): { onderwerp: string; html: string; tekst: string } {
+  const v = m.voornaam;
+  const g = m.gesprek;
+  const groet = m.aan ? `Dag ${m.aan},` : "Dag,";
+  const jong = m.groep === "jong";
+  const basis = { ploeg: c.ploeg, ronde: c.ronde, tot: c.tot, basis: c.basis, naam: "De jeugdwerking van KWS Linkhout", functie: `Spelersevaluatie ${c.ploeg}` };
+  const verslag = "Daarna staat het verslag bovenaan dezelfde link.";
+
+  // De speler zelf, met een eigen mailadres (niet bij de jongsten: daar leest een ouder mee).
+  if (m.links.speler && !m.links.ouders && m.naarSpeler && !jong) {
+    return bouwMail({
+      ...basis,
+      onderwerp: `Jouw evaluatie bij KWS Linkhout (${c.ploeg})`,
+      titel: `Jouw evaluatie, ${v}`,
+      groet: `Dag ${v},`,
+      intro: [
+        "Een paar keer per seizoen staan we bij KWS Linkhout even stil bij hoe het met elke speler gaat. Je trainer vult een evaluatie over jou in, en we zijn benieuwd hoe jij het zelf ziet.",
+        "Er zijn geen goede of foute antwoorden: zeg gewoon eerlijk wat je denkt. Daar leren jij en je trainer het meest van.",
+      ],
+      knoppen: [{ tekst: "Mijn evaluatie invullen", link: m.links.speler }],
+      stappen: ["Klik op de knop. Aanmelden is niet nodig.", "Beantwoord de vragen. Neem je tijd: het duurt een paar minuten.", ...STAPPEN_EIND],
+      daarna:
+        g === "iedereen"
+          ? "Je trainer legt jouw antwoorden naast de eigen evaluatie en bespreekt ze samen met jou. Daarna vind je het verslag en je werkpunten bovenaan dezelfde link terug."
+          : g === "verplicht"
+            ? "Je trainer legt jouw antwoorden naast de eigen evaluatie en wil ze graag samen met jou en je ouders bespreken. De trainer neemt daarvoor zelf contact op. Daarna vind je het verslag en je werkpunten bovenaan dezelfde link terug."
+            : "Je trainer legt jouw antwoorden naast de eigen evaluatie. Daarna vind je het verslag en je werkpunten bovenaan dezelfde link terug. Wil je er graag over praten? Spreek je trainer gerust aan.",
+      persoonlijk: "Deze link is enkel voor jou: stuur hem niet door.",
+      vraag: "Vragen? Antwoord gewoon op deze mail of spreek je trainer aan op training.",
+    });
+  }
+
+  const spelerUitleg = jong
+    ? `Met gezichtjes en korte vragen. Lees ze gerust samen met ${v}, maar laat ${v} zelf kiezen: het gaat om wat ${v} ervan vindt.`
+    : `Laat ${v} de vragen zelf invullen, met wat hulp waar nodig. Er zijn geen goede of foute antwoorden.`;
+
+  // De ouders krijgen beide links in één mail.
+  if (m.links.speler && m.links.ouders) {
+    return bouwMail({
+      ...basis,
+      onderwerp: `Evaluatie van ${v} bij KWS Linkhout (${c.ploeg})`,
+      titel: `De evaluatie van ${v}`,
+      groet,
+      intro: [
+        `Een paar keer per seizoen staan we bij KWS Linkhout even stil bij hoe het met elke speler gaat. De trainer vult een evaluatie over ${v} in. We zijn benieuwd hoe ${v} het zelf ziet, en hoe jij het als ouder ziet.`,
+        `Daarom krijg je twee links: een vragenlijst die ${v} zelf invult, en een paar vragen voor de ouders.`,
+      ],
+      knoppen: [
+        { label: `1. Voor ${v}`, uitleg: spelerUitleg, tekst: `${v} vult zelf in`, link: m.links.speler },
+        {
+          label: "2. Voor de ouders",
+          uitleg: `Niet over voetbaltechniek, wel over hoe ${v} zich voelt bij de ploeg en de club, wat je thuis hoort en waar we rekening mee kunnen houden.`,
+          tekst: "Vragen voor de ouders invullen",
+          link: m.links.ouders,
+        },
+      ],
+      stappen: [
+        "Klik op de knoppen. Aanmelden is niet nodig.",
+        "Elke vragenlijst duurt een paar minuten.",
+        ...(g === "kiezen" ? ["Duid onderaan de vragen voor de ouders aan of je graag een gesprek met de trainer hebt."] : []),
+        ...STAPPEN_EIND,
+      ],
+      daarna:
+        (g === "iedereen"
+          ? `De trainer legt de antwoorden naast de eigen evaluatie en bespreekt ze met ${v}. ${verslag}`
+          : g === "verplicht"
+            ? `De trainer legt de antwoorden naast de eigen evaluatie en plant graag een gesprek met jullie. De trainer neemt daarvoor zelf contact op. ${verslag}`
+            : `De trainer legt de antwoorden naast de eigen evaluatie. Wil je graag een gesprek? Duid dat aan bij de vragen voor de ouders, dan neemt de trainer contact op. ${verslag}`) +
+        (c.vertrouwelijk ? VERTROUWELIJK : ""),
+      persoonlijk: `Deze links horen bij ${v}: stuur ze niet door.`,
+      vraag: "Vragen? Antwoord gewoon op deze mail of spreek de trainer aan aan het veld.",
+    });
+  }
+
+  // Enkel de link die de speler zelf invult (bv. een eigen adres bij de jongsten).
+  if (m.links.speler) {
+    return bouwMail({
+      ...basis,
+      onderwerp: `Evaluatie van ${v} bij KWS Linkhout (${c.ploeg})`,
+      titel: `${v} vult zelf in`,
+      groet,
+      intro: [
+        `Een paar keer per seizoen staan we bij KWS Linkhout even stil bij hoe het met elke speler gaat. De trainer vult een evaluatie over ${v} in, en we zijn benieuwd hoe ${v} het zelf ziet.`,
+        spelerUitleg,
+      ],
+      knoppen: [{ tekst: `Evaluatie van ${v} invullen`, link: m.links.speler }],
+      stappen: ["Klik op de knop. Aanmelden is niet nodig.", jong ? `Bij de meeste vragen kiest ${v} een gezichtje.` : "Het duurt een paar minuten.", ...STAPPEN_EIND],
+      daarna:
+        g === "verplicht"
+          ? `De trainer legt de antwoorden naast de eigen evaluatie en plant graag een gesprek. De trainer neemt daarvoor zelf contact op. ${verslag}`
+          : `De trainer legt de antwoorden naast de eigen evaluatie. ${verslag}`,
+      persoonlijk: `Deze link is enkel voor ${v}: stuur hem niet door.`,
+      vraag: "Vragen? Antwoord gewoon op deze mail of spreek de trainer aan op training.",
+    });
+  }
+
+  // Enkel de vragen voor de ouders (de speler kreeg zijn eigen mail).
+  return bouwMail({
+    ...basis,
+    onderwerp: `Evaluatie van ${v}: vragen voor de ouders (${c.ploeg})`,
+    titel: "Hoe zie jij het, als ouder?",
+    groet,
+    intro: [
+      `Een paar keer per seizoen staan we bij KWS Linkhout even stil bij hoe het met elke speler gaat. De trainer vult een evaluatie over ${v} in, ${v} kreeg een eigen link om dat zelf te doen, en we horen graag hoe jij het als ouder ziet.`,
+      `Het gaat niet over voetbaltechniek, wel over hoe ${v} zich voelt bij de ploeg en de club, wat je thuis hoort en waar we rekening mee kunnen houden.`,
+    ],
+    knoppen: [{ tekst: "Vragen voor de ouders invullen", link: m.links.ouders! }],
+    stappen: [
+      "Klik op de knop. Aanmelden is niet nodig.",
+      "Beantwoord de vragen. Het duurt een vijftal minuten.",
+      ...(g === "kiezen" ? ["Duid onderaan aan of je graag een gesprek met de trainer hebt."] : []),
+      ...STAPPEN_EIND,
+    ],
+    daarna:
+      (g === "iedereen"
+        ? `De trainer neemt je antwoorden mee in het gesprek met ${v}. ${verslag}`
+        : g === "verplicht"
+          ? `De trainer plant graag een gesprek met jullie over ${v} en neemt daarvoor zelf contact op. ${verslag}`
+          : `De trainer neemt je antwoorden mee in de evaluatie van ${v}. Wil je graag een gesprek? Duid dat onderaan aan, dan neemt de trainer contact op. ${verslag}`) +
+      (c.vertrouwelijk ? VERTROUWELIJK : ""),
+    persoonlijk: `Deze link hoort bij ${v}: stuur hem niet door.`,
+    vraag: "Vragen? Antwoord gewoon op deze mail of spreek de trainer aan aan het veld.",
+  });
+}
