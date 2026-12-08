@@ -8,7 +8,8 @@ import { bouwMail } from "./uitnodiging";
  * - heeft de speler een eigen mailadres, dan krijgt hij zijn eigen link;
  * - zonder eigen adres gaat de link van de speler naar de ouders, samen met
  *   de vragen voor de ouders in dezelfde mail;
- * - elke ouder krijgt de vragen voor de ouders.
+ * - de ouders krijgen de vragen voor de ouders, maar enkel de eerste ouder met
+ *   een mailadres (eerst Spond, dan wie op de fiche toegevoegd werd).
  * Zo blijft het aantal mails zo klein mogelijk (Resend telt per mail).
  */
 
@@ -63,7 +64,9 @@ export function planVoorSpeler(o: {
     const a = adres(p.email);
     // Zonder echte voornaam (bv. "Ouder" of "Mama") gewoon "Dag,".
     const voornaam = (p.naam ?? "").trim().split(/\s+/)[0] ?? "";
-    if (a && a !== eigen && !ouders.has(a)) ouders.set(a, /^(ouder|mama|papa|moeder|vader|mams|paps)$/i.test(voornaam) ? "" : voornaam);
+    // Maar één ouder per speler (de eerste met een mailadres): zo blijft het aantal mails laag.
+    // Deelt de speler zijn adres met die ouder, dan komen beide links in dezelfde mail.
+    if (a && !ouders.size) ouders.set(a, /^(ouder|mama|papa|moeder|vader|mams|paps)$/i.test(voornaam) ? "" : voornaam);
   }
   const perAdres = new Map<string, ClubMailPlan>();
   const voeg = (a: string, aan: string, naarSpeler: boolean, soort: "speler" | "ouders", link: string) => {
