@@ -3,6 +3,7 @@
 import { kopieer } from "@/lib/kopieer";
 import { useActionState, useRef, useState } from "react";
 import { KANALEN, type Keuze } from "@/lib/toestemming/velden";
+import { aanspreeknaam, maakToestemmingMail } from "@/lib/toestemming/uitnodiging";
 import { keuzesBewaren, oplaadPlekken, scanRegistreren, toestemmingKoppelen } from "@/app/spelers/toestemming-acties";
 import { Melding, knop, knopLicht, veld } from "./Formulieren";
 
@@ -179,6 +180,32 @@ export function Koppelen({ id, groepen, voorstel }: { id: string; groepen: { plo
   );
 }
 
+/**
+ * Een mailto-link kan geen opmaak dragen. Daarom gaat de opgemaakte mail op
+ * het klembord en opent er een lege mail met ontvanger en onderwerp. Lukt het
+ * klembord niet, dan gaat de gewone tekst mee in de mail.
+ */
+async function opgemaakteMail(adres: string, m: { onderwerp: string; html: string; tekst: string }): Promise<boolean> {
+  let opKlembord = false;
+  try {
+    if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/html": new Blob([m.html], { type: "text/html" }),
+          "text/plain": new Blob([m.tekst], { type: "text/plain" }),
+        }),
+      ]);
+      opKlembord = true;
+    }
+  } catch {
+    opKlembord = false;
+  }
+  const delen = [`subject=${encodeURIComponent(m.onderwerp)}`];
+  if (!opKlembord) delen.push(`body=${encodeURIComponent(m.tekst)}`);
+  window.location.href = `mailto:${adres}?${delen.join("&")}`;
+  return opKlembord;
+}
+
 /** De persoonlijke link naar het online formulier, om door te sturen. */
 export function LinkDelen({
   link,
@@ -192,34 +219,48 @@ export function LinkDelen({
   klein?: boolean;
 }) {
   const [gekopieerd, setGekopieerd] = useState<boolean | null>(null);
+  const [plakken, setPlakken] = useState(false);
   const tekst = `Dag, wil je voor ${voornaam} het formulier over foto's en filmpjes bij KWS Linkhout invullen? Het duurt een paar minuten en je kiest zelf per kanaal wat mag:\n${link}`;
   const wa = (gsm: string) => `https://wa.me/${gsm.replace(/[^\d]/g, "").replace(/^0/, "32")}?text=${encodeURIComponent(tekst)}`;
-  const mail = (adres: string) =>
-    `mailto:${adres}?subject=${encodeURIComponent(`Toestemming foto's en filmpjes voor ${voornaam}`)}&body=${encodeURIComponent(tekst)}`;
+  const mail = (adres: string, naam: string) =>
+    opgemaakteMail(adres, maakToestemmingMail({ voornaam, aan: aanspreeknaam(naam), link, basis: new URL(link).origin })).then(setPlakken);
+
   const k = klein ? "px-2 py-1 text-xs" : "px-2.5 py-1.5 text-sm";
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <button
-        type="button"
-        onClick={() => kopieer(tekst).then(setGekopieerd)}
-        className={`rounded-md border border-zand-300 bg-white font-medium hover:border-inkt-600 ${k}`}
-      >
-        {gekopieerd ? "Gekopieerd" : gekopieerd === false ? "Lukt niet" : "Kopieer link"}
-      </button>
-      {ouders.map((o, i) => (
-        <span key={i} className="inline-flex gap-1.5">
-          {o.gsm && (
-            <a href={wa(o.gsm)} target="_blank" rel="noopener noreferrer" title={`WhatsApp naar ${o.naam}`} className={`rounded-md bg-[#1f7a4d] font-medium text-white hover:bg-[#17603c] ${k}`}>
-              WhatsApp {o.naam.split(" ")[0]}
-            </a>
-          )}
-          {o.email && (
-            <a href={mail(o.email)} title={`Mail naar ${o.naam}`} className={`rounded-md border border-zand-300 bg-white font-medium hover:border-inkt-600 ${k}`}>
-              Mail {o.naam.split(" ")[0]}
-            </a>
-          )}
-        </span>
-      ))}
+    <div className="grid gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => kopieer(tekst).then(setGekopieerd)}
+          className={`rounded-md border border-zand-300 bg-white font-medium hover:border-inkt-600 ${k}`}
+        >
+          {gekopieerd ? "Gekopieerd" : gekopieerd === false ? "Lukt niet" : "Kopieer link"}
+        </button>
+        {ouders.map((o, i) => (
+          <span key={i} className="inline-flex gap-1.5">
+            {o.gsm && (
+              <a href={wa(o.gsm)} target="_blank" rel="noopener noreferrer" title={`WhatsApp naar ${o.naam}`} className={`rounded-md bg-[#1f7a4d] font-medium text-white hover:bg-[#17603c] ${k}`}>
+                WhatsApp {o.naam.split(" ")[0]}
+              </a>
+            )}
+            {o.email && (
+              <button
+                type="button"
+                onClick={() => mail(o.email!, o.naam)}
+                title={`Opgemaakte mail naar ${o.naam}`}
+                className={`rounded-md border border-zand-300 bg-white font-medium hover:border-inkt-600 ${k}`}
+              >
+                Mail {o.naam.split(" ")[0]}
+              </button>
+            )}
+          </span>
+        ))}
+      </div>
+      {plakken && (
+        <p className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">
+          De opgemaakte mail staat op het klembord. Plak hem in de lege mail met Ctrl+V (op gsm: lang drukken en Plakken).
+        </p>
+      )}
     </div>
   );
 }
