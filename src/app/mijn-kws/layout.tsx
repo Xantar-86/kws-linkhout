@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { Bell } from "lucide-react";
 import { huidigAccount } from "@/lib/mijn-kws/toegang";
+import { aantalOngelezen } from "@/lib/mijn-kws/push";
 import { afmelden } from "./acties";
 import { AppKoppeling } from "./Installeren";
 
@@ -30,6 +32,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ProfielLayout({ children }: { children: React.ReactNode }) {
   const ik = await huidigAccount();
+  const ongelezen = ik?.akkoord ? await aantalOngelezen(ik.id) : 0;
   return (
     <div className="flex min-h-screen flex-col bg-zand-50 text-inkt-900">
       <header className="sticky top-0 z-30 border-b border-white/5 bg-inkt-900/95 pt-[env(safe-area-inset-top)] text-white backdrop-blur">
@@ -42,7 +45,21 @@ export default async function ProfielLayout({ children }: { children: React.Reac
             </span>
           </Link>
           {ik?.akkoord && (
-            <form action={afmelden} className="ml-auto">
+            <Link
+              href="/mijn-kws/meldingen"
+              aria-label={ongelezen ? `Meldingen, ${ongelezen} nieuw` : "Meldingen"}
+              className="relative ml-auto grid h-9 w-9 place-items-center rounded-full border border-white/20 text-white/85 transition hover:border-white/60 hover:text-white"
+            >
+              <Bell className="h-4 w-4" />
+              {ongelezen > 0 && (
+                <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-primary-600 px-1 text-[11px] font-bold leading-none text-white">
+                  {ongelezen > 9 ? "9+" : ongelezen}
+                </span>
+              )}
+            </Link>
+          )}
+          {ik?.akkoord && (
+            <form action={afmelden}>
               <button className="rounded-full border border-white/20 px-4 py-1.5 text-sm text-white/85 transition hover:border-white/60 hover:text-white">
                 Afmelden
               </button>

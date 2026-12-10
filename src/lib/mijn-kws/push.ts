@@ -11,7 +11,9 @@ import { normaal, spelersVanAdres } from "./toegang";
  * De melding zegt wat er is en voor wie, nooit de inhoud: ze kan op een
  * vergrendeld scherm verschijnen.
  *
- * Zonder VAPID_PUBLIC_KEY en VAPID_PRIVATE_KEY staat alles stil.
+ * Elke melding komt ook in profiel_meldingen: het belletje bovenaan in Mijn
+ * KWS. Dat werkt altijd, ook voor wie de meldingen op de gsm niet aanzette.
+ * Zonder VAPID_PUBLIC_KEY en VAPID_PRIVATE_KEY gaat er niets naar de gsm.
  */
 
 const ONDERWERP = "mailto:info@kwslinkhout.be";
@@ -94,22 +96,26 @@ export const MELDINGEN = {
 };
 
 /**
- * Meldt iets over een speler aan elk toestel van de accounts die hem zien.
- * `sleutel` zorgt dat niemand dezelfde melding twee keer krijgt. Faalt stil:
- * een melding mag nooit een actie van de trainer of coördinator tegenhouden.
+ * Meldt iets over een speler aan de accounts die hem zien: in de lijst onder
+ * het belletje, en op elk toestel waar de meldingen aanstaan. `sleutel` zorgt
+ * dat niemand dezelfde melding twee keer krijgt. Faalt stil: een melding mag
+ * nooit een actie van de trainer of coördinator tegenhouden.
  */
 export async function meldOverSpeler(spelerId: string, sleutel: string, maak: (voornaam: string) => Melding): Promise<void> {
   try {
-    if (!klaar()) return;
     const { voornaam, accounts } = await accountsVan(spelerId);
     if (!accounts.length) return;
     const m = maak(voornaam);
+    const push = klaar();
     for (const account of accounts) {
       const { data: nieuw } = await db()
-        .from("profiel_push_gemeld")
-        .upsert({ account_id: account, sleutel }, { onConflict: "account_id,sleutel", ignoreDuplicates: true })
-        .select("account_id");
-      if (!nieuw?.length) continue;
+        .from("profiel_meldingen")
+        .upsert(
+          { account_id: account, sleutel: sleutel.slice(0, 200), titel: m.titel.slice(0, 120), tekst: m.tekst.slice(0, 300), pad: m.pad },
+          { onConflict: "account_id,sleutel", ignoreDuplicates: true },
+        )
+        .select("id");
+      if (!nieuw?.length || !push) continue;
       const { data: toestellen } = await db().from("profiel_push").select("id, endpoint, p256dh, auth, mislukt").eq("account_id", account);
       for (const t of toestellen ?? []) {
         try {
@@ -136,4 +142,32 @@ export async function meldOverSpeler(spelerId: string, sleutel: string, maak: (v
 export async function aantalToestellen(accountId: string): Promise<number> {
   const { count } = await db().from("profiel_push").select("id", { count: "exact", head: true }).eq("account_id", accountId);
   return count ?? 0;
+}
+
+export type BewaardeMelding = Melding & { id: string; aangemaakt: string; gelezen: string | null };
+
+/** De laatste meldingen van een account, nieuwste eerst. */
+export async function meldingenVan(accountId: string, aantal = 50): Promise<BewaardeMelding[]> {
+  const { data } = await db()
+    .from("profiel_meldingen")
+    .select("id, titel, tekst, pad, aangemaakt, gelezen")
+    .eq("account_id", accountId)
+    .order("aangemaakt", { ascending: false })
+    .limit(aantal);
+  return (data ?? []) as BewaardeMelding[];
+}
+
+/** Hoeveel meldingen dit account nog niet gezien heeft (voor het bolletje). */
+export async function aantalOngelezen(accountId: string): Promise<number> {
+  const { count } = await db()
+    .from("profiel_meldingen")
+    .select("id", { count: "exact", head: true })
+    .eq("account_id", accountId)
+    .is("gelezen", null);
+  return count ?? 0;
+}
+
+/** Alles als gelezen zetten: gebeurt bij het openen van de lijst. */
+export async function allesGelezen(accountId: string): Promise<void> {
+  await db().from("profiel_meldingen").update({ gelezen: new Date().toISOString() }).eq("account_id", accountId).is("gelezen", null);
 }
