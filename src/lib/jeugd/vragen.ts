@@ -45,7 +45,7 @@ export type Rubriek = { id: string; titel: string; ikTitel?: string; uitleg?: st
 /** Wie er geëvalueerd wordt: leeftijdsgroep, U van de ploeg, en keeper of niet. */
 export type Profiel = { groep: Groep; u: number; keeper: boolean };
 
-/** De vraag naar posities vanaf U8 (tot en met U13 op het veld voor 8 tegen 8). */
+/** De vraag naar posities vanaf U8 (U8 en U9 op het veld voor 5 tegen 5, tot en met U13 8 tegen 8). */
 export const POSITIES_VANAF = 8;
 
 /** Keepers krijgen hun eigen evaluatie vanaf U8. */
@@ -391,9 +391,26 @@ export const VELD_8: typeof VELD = [
   { nr: 9, naam: "Spits", x: 50, y: 15, lijn: "spits" },
 ];
 
-/** Het veld voor deze leeftijd. Zonder leeftijd: 11 tegen 11. */
-export function veldVoor(u?: number): typeof VELD {
-  return u !== undefined && u <= ACHT_TEGEN_ACHT_TOT ? VELD_8 : VELD;
+/** U8 en U9 spelen 5 tegen 5: keeper, 3, 7, 11 en 9. */
+export const VIJF_TEGEN_VIJF_TOT = 9;
+
+export const VELD_5: typeof VELD = [
+  { nr: 1, naam: "Keeper", x: 50, y: 92, lijn: "keeper" },
+  { nr: 3, naam: "Verdediger", x: 50, y: 70, lijn: "centraal" },
+  { nr: 7, naam: "Rechtsbuiten", x: 80, y: 45, lijn: "buiten" },
+  { nr: 11, naam: "Linksbuiten", x: 20, y: 45, lijn: "buiten" },
+  { nr: 9, naam: "Spits", x: 50, y: 20, lijn: "spits" },
+];
+
+/**
+ * Het veld voor deze leeftijd: 5 tegen 5 tot en met U9, 8 tegen 8 tot en met
+ * U13, daarna (en zonder leeftijd) 11 tegen 11. Staan er al gekozen nummers
+ * in die niet op dat veld passen (een oudere keuze), dan het kleinste veld
+ * waar ze wel op staan, zodat ze zichtbaar blijven en uitgevinkt kunnen worden.
+ */
+export function veldVoor(u?: number, gekozen: number[] = []): typeof VELD {
+  const velden = u === undefined ? [VELD] : u <= VIJF_TEGEN_VIJF_TOT ? [VELD_5, VELD_8, VELD] : u <= ACHT_TEGEN_ACHT_TOT ? [VELD_8, VELD] : [VELD];
+  return velden.find((v) => gekozen.every((nr) => v.some((p) => p.nr === nr))) ?? VELD;
 }
 
 export const LIJNEN: Record<string, { naam: string; balbezit: string[]; balverlies: string[] }> = {

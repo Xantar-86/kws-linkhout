@@ -1,10 +1,11 @@
-import { VELD, VELD_8, veldVoor } from "@/lib/jeugd/vragen";
+import { VELD, veldVoor } from "@/lib/jeugd/vragen";
 
 /**
- * Een voetbalveld met de gebruikelijke rugnummers: 1-4-3-3 vanaf U14, tot en
- * met U13 8 tegen 8 (zonder 4, 6 en 8). Zonder `onKies` is het enkel een
- * tekening (voor verslag en fiche). Staat er een oude keuze in die niet op
- * het kleine veld past (4, 6 of 8), dan tekenen we het grote veld, zodat ze
+ * Een voetbalveld met de gebruikelijke rugnummers: 5 tegen 5 voor U8 en U9
+ * (1, 3, 7, 11, 9), 8 tegen 8 tot en met U13 (zonder 4, 6 en 8) en 1-4-3-3
+ * vanaf U14. Zonder `onKies` is het enkel een tekening (voor verslag en
+ * fiche). Staat er een oudere keuze in die niet op het veld van de leeftijd
+ * past, dan tekenen we het kleinste veld waar ze wel op staat, zodat ze
  * zichtbaar blijft en nog uitgevinkt kan worden.
  */
 export function Veld({
@@ -19,8 +20,7 @@ export function Veld({
   /** Leeftijd van de ploeg (U-nummer). */
   u?: number;
 }) {
-  let posities = veldVoor(u);
-  if (posities === VELD_8 && gekozen.some((nr) => !VELD_8.some((p) => p.nr === nr))) posities = VELD;
+  const posities = veldVoor(u, gekozen);
   return (
     <svg
       viewBox="0 0 100 120"
