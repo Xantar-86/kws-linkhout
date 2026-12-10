@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bell, ChevronRight } from "lucide-react";
+import { Bell, ChevronRight, X } from "lucide-react";
 import { vereisAccount } from "@/lib/mijn-kws/toegang";
 import { allesGelezen, meldingenVan, publiekeSleutel } from "@/lib/mijn-kws/push";
 import { Meldingen } from "../Meldingen";
+import { meldingWissen } from "../acties";
+import { WisAlles } from "./WisAlles";
 import { Blok } from "../Onderdelen";
 
 export const metadata: Metadata = { title: "Meldingen" };
@@ -32,7 +34,7 @@ export default async function MeldingenPagina() {
       <Link href="/mijn-kws" className="text-sm text-inkt-600 hover:text-primary-700">
         ← Mijn KWS
       </Link>
-      <Blok titel="Meldingen">
+      <Blok titel="Meldingen" rechts={lijst.length > 0 ? <WisAlles /> : undefined}>
         {lijst.length === 0 ? (
           <p className="text-sm text-inkt-700">
             Nog geen meldingen. Je krijgt er een bij een nieuw verslag van de trainer, een antwoord van de jeugdcoördinator of een
@@ -41,10 +43,10 @@ export default async function MeldingenPagina() {
         ) : (
           <ul className="grid gap-2">
             {lijst.map((m) => (
-              <li key={m.id}>
+              <li key={m.id} className="flex items-stretch gap-2">
                 <Link
                   href={m.pad}
-                  className={`flex items-center gap-3 rounded-xl border px-4 py-3 transition hover:border-inkt-600 ${m.gelezen ? "border-zand-200 bg-white" : "border-primary-200 bg-primary-50"}`}
+                  className={`flex min-w-0 grow items-center gap-3 rounded-xl border px-4 py-3 transition hover:border-inkt-600 ${m.gelezen ? "border-zand-200 bg-white" : "border-primary-200 bg-primary-50"}`}
                 >
                   <span
                     className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${m.gelezen ? "bg-zand-100 text-inkt-600" : "bg-primary-600 text-white"}`}
@@ -61,6 +63,15 @@ export default async function MeldingenPagina() {
                   </span>
                   <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-inkt-600" />
                 </Link>
+                <form action={meldingWissen} className="grid">
+                  <input type="hidden" name="id" value={m.id} />
+                  <button
+                    aria-label={`Melding "${m.titel}" wissen`}
+                    className="grid w-11 place-items-center rounded-xl border border-zand-200 bg-white text-inkt-600 transition hover:border-primary-600 hover:text-primary-700"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </form>
               </li>
             ))}
           </ul>

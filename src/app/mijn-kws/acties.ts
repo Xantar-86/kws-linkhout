@@ -18,7 +18,7 @@ import {
 import { vraagLink } from "@/lib/mijn-kws/mail";
 import { stuurNaarClub } from "@/lib/mijn-kws/gesprek";
 import { basisUrl } from "@/lib/jeugd/url";
-import { bewaarToestel, geldigToestel, verwijderToestel } from "@/lib/mijn-kws/push";
+import { bewaarToestel, geldigToestel, verwijderToestel, wisAlleMeldingen, wisMelding } from "@/lib/mijn-kws/push";
 import { PER_DAG, TAKEN, aanmeldingenVandaag, bewaarVrijwilliger } from "@/lib/mijn-kws/vrijwilligers";
 import { revalidatePath } from "next/cache";
 
@@ -143,4 +143,18 @@ export async function pushUitzetten(endpoint: string): Promise<{ ok: boolean }> 
   const ik = await vereisAccount();
   if (typeof endpoint === "string" && endpoint.length < 1000) await verwijderToestel(ik.id, endpoint);
   return { ok: true };
+}
+
+/** Een melding onder het belletje wissen. */
+export async function meldingWissen(formData: FormData): Promise<void> {
+  const ik = await vereisAccount();
+  await wisMelding(ik.id, String(formData.get("id") ?? ""));
+  revalidatePath("/mijn-kws/meldingen");
+}
+
+/** Alle meldingen onder het belletje wissen. */
+export async function meldingenWissen(): Promise<void> {
+  const ik = await vereisAccount();
+  await wisAlleMeldingen(ik.id);
+  revalidatePath("/mijn-kws/meldingen");
 }

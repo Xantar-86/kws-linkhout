@@ -172,3 +172,14 @@ export async function aantalOngelezen(accountId: string): Promise<number> {
 export async function allesGelezen(accountId: string): Promise<void> {
   await db().from("profiel_meldingen").update({ gelezen: new Date().toISOString() }).eq("account_id", accountId).is("gelezen", null);
 }
+
+/** Eén melding wissen, enkel van het eigen account. */
+export async function wisMelding(accountId: string, id: string): Promise<void> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return;
+  await db().from("profiel_meldingen").delete().eq("account_id", accountId).eq("id", id);
+}
+
+/** Alle meldingen van dit account wissen. */
+export async function wisAlleMeldingen(accountId: string): Promise<void> {
+  await db().from("profiel_meldingen").delete().eq("account_id", accountId);
+}
