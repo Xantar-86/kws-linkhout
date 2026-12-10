@@ -217,7 +217,12 @@ body { background: #0b0708; color: #fff; font-family: "Inter", system-ui, sans-s
 const SCRIPT = `
 (function () {
   'use strict';
-  var GRAPHQL = 'https://www.rbfa.be/graphql';
+  // De adressen van de bond komen uit /api/rbfa (aanpasbaar zonder uitrol);
+  // lukt geen enkel, dan meldt het scherm dat aan de wachter.
+  var ADRESSEN = ['https://www.rbfa.be/graphql'];
+  var STORING = false;
+  var SITE_OK = false;
+  var GEMELD = false;
   var LINKHOUT = '1595';
   var TZ = 'Europe/Brussels';
   var PLOEGEN_PER_SPONSOR = 4;
@@ -298,14 +303,44 @@ const SCRIPT = `
     return new Date(alsUtc.getTime() - (bruWand.getTime() - utcWand.getTime()));
   }
 
-  function vraag(query, teamId) {
-    return fetch(GRAPHQL, {
+  function laadAdressen() {
+    return fetch('/api/rbfa', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      SITE_OK = !!j;
+      if (j && j.adressen && j.adressen.length) ADRESSEN = j.adressen;
+      STORING = !!(j && j.storing);
+    }, function () { SITE_OK = false; });
+  }
+
+  function meld(soort, adres) {
+    if (GEMELD) return;
+    GEMELD = true;
+    fetch('/api/rbfa', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ soort: soort, adres: adres, pagina: location.pathname }) }).catch(function () {});
+  }
+
+  function vraagBij(i, query, teamId) {
+    if (i >= ADRESSEN.length) return Promise.reject(new Error('geen adres werkt'));
+    return fetch(ADRESSEN[i], {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: query, variables: { teamId: teamId, language: 'nl' } })
     }).then(function (r) {
       if (!r.ok) throw new Error('status ' + r.status);
       return r.json();
+    }).then(function (json) {
+      if (!json || !json.data) throw new Error('geen gegevens');
+      return json;
+    }).then(function (json) {
+      if (i > 0) { var a = ADRESSEN.splice(i, 1)[0]; ADRESSEN.unshift(a); }
+      if (STORING) { meld('hersteld', ADRESSEN[0]); STORING = false; }
+      return json;
+    }, function () { return vraagBij(i + 1, query, teamId); });
+  }
+
+  function vraag(query, teamId) {
+    return vraagBij(0, query, teamId).catch(function (e) {
+      if (SITE_OK && navigator.onLine !== false) meld('fout');
+      throw e;
     });
   }
 
@@ -357,7 +392,8 @@ const SCRIPT = `
 
   function haalAlles() {
     var gevonden = [];
-    var keten = Promise.resolve();
+    GEMELD = false;
+    var keten = laadAdressen();
     PLOEGEN.forEach(function (p) {
       keten = keten.then(function () {
         return vraag(KLASSEMENT_QUERY, p.id).then(function (json) {

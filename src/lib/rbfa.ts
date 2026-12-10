@@ -1,8 +1,75 @@
 import type { WedstrijdEvent } from "@/types";
 
 // Sinds december 2026 op de eigen site van de bond; het oude adres
-// (datalake-prod2018.rbfa.be) bestaat niet meer.
+// (datalake-prod2018.rbfa.be) bestaat niet meer. In de browser komt de lijst
+// uit /api/rbfa (tabel site_instellingen), zodat een nieuw adres geen nieuwe
+// uitrol vraagt. Zie lib/rbfa-wachter.ts.
 const RBFA_GRAPHQL = "https://www.rbfa.be/graphql";
+export const RBFA_STANDAARD_ADRESSEN = [RBFA_GRAPHQL];
+
+const ONTHOUD = "kws-rbfa-adres";
+let lijstBelofte: Promise<{ adressen: string[]; storing: boolean; bereikbaar: boolean }> | null = null;
+let gemeld = false;
+
+function adressenVoorBrowser() {
+  lijstBelofte ??= fetch("/api/rbfa")
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+    .then((j: { adressen?: string[]; storing?: boolean }) => ({
+      adressen: j.adressen?.length ? j.adressen : RBFA_STANDAARD_ADRESSEN,
+      storing: Boolean(j.storing),
+      bereikbaar: true,
+    }))
+    .catch(() => ({ adressen: RBFA_STANDAARD_ADRESSEN, storing: false, bereikbaar: false }));
+  return lijstBelofte;
+}
+
+function meld(soort: "fout" | "hersteld", adres?: string) {
+  if (gemeld) return;
+  gemeld = true;
+  fetch("/api/rbfa", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ soort, adres, pagina: location.pathname }),
+    keepalive: true,
+  }).catch(() => {});
+}
+
+/**
+ * Een vraag aan de bond vanuit de browser. Probeert het laatst werkende adres
+ * eerst en daarna de rest van de lijst. Lukt geen enkel, dan meldt de pagina
+ * dat (één keer) aan de wachter, maar enkel als onze eigen site wel bereikbaar
+ * is: zo geeft een bezoeker zonder internet geen vals alarm.
+ */
+async function vraagInBrowser(query: string, variables: Record<string, unknown>): Promise<unknown> {
+  const { adressen, storing, bereikbaar } = await adressenVoorBrowser();
+  let vorig: string | null = null;
+  try {
+    vorig = localStorage.getItem(ONTHOUD);
+  } catch {}
+  const volgorde = vorig && adressen.includes(vorig) ? [vorig, ...adressen.filter((a) => a !== vorig)] : adressen;
+  let laatsteFout: unknown = null;
+  for (const adres of volgorde) {
+    try {
+      const r = await fetch(adres, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query, variables }),
+      });
+      if (!r.ok) throw new Error(`RBFA-API gaf status ${r.status}`);
+      const json = (await r.json()) as { data?: unknown };
+      if (!json?.data) throw new Error("RBFA-API gaf geen gegevens");
+      try {
+        localStorage.setItem(ONTHOUD, adres);
+      } catch {}
+      if (storing) meld("hersteld", adres);
+      return json;
+    } catch (e) {
+      laatsteFout = e;
+    }
+  }
+  if (bereikbaar && navigator.onLine !== false) meld("fout");
+  throw laatsteFout instanceof Error ? laatsteFout : new Error("RBFA-API onbereikbaar");
+}
 
 /** Gespeeld, of beslist met een forfait (dan staat de forfaitscore er ook). */
 const isAfgelopen = (state: string | null) => state === "finished" || /^forfeit/i.test(state ?? "");
@@ -273,18 +340,7 @@ export async function getRbfaWedstrijden(teamId: string): Promise<WedstrijdEvent
  * server niet, dan doet de pagina het dus zelf.
  */
 export async function haalRbfaWedstrijdenInBrowser(teamId: string): Promise<WedstrijdEvent[]> {
-  const response = await fetch(RBFA_GRAPHQL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      query: TEAM_CALENDAR_QUERY,
-      variables: { teamId, language: "nl", sortByDate: "asc" },
-    }),
-  });
-  if (!response.ok) {
-    throw new Error(`RBFA-API gaf status ${response.status}`);
-  }
-  return kalenderNaarWedstrijden(await response.json());
+  return kalenderNaarWedstrijden(await vraagInBrowser(TEAM_CALENDAR_QUERY, { teamId, language: "nl", sortByDate: "asc" }));
 }
 
 /** Het antwoord van teamCalendar omzetten naar onze wedstrijden. */
@@ -620,13 +676,7 @@ export function klassementUitAntwoord(
  * ploegpagina kalender en klassement hiermee alsnog in.
  */
 export async function haalSeizoenInBrowser(teamId: string): Promise<SeizoenWedstrijd[]> {
-  const response = await fetch(RBFA_GRAPHQL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query: SEIZOEN_QUERY, variables: { teamId, language: "nl" } }),
-  });
-  if (!response.ok) throw new Error(`RBFA-API gaf status ${response.status}`);
-  return seizoenUitAntwoord(await response.json());
+  return seizoenUitAntwoord(await vraagInBrowser(SEIZOEN_QUERY, { teamId, language: "nl" }));
 }
 
 /** Met een groot venster (bv. 99) komt het volledige klassement mee. */
@@ -634,11 +684,5 @@ export async function haalKlassementInBrowser(
   teamId: string,
   venster = 5
 ): Promise<Klassement | null> {
-  const response = await fetch(RBFA_GRAPHQL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query: KLASSEMENT_QUERY, variables: { teamId, language: "nl" } }),
-  });
-  if (!response.ok) throw new Error(`RBFA-API gaf status ${response.status}`);
-  return klassementUitAntwoord(await response.json(), teamId, venster);
+  return klassementUitAntwoord(await vraagInBrowser(KLASSEMENT_QUERY, { teamId, language: "nl" }), teamId, venster);
 }
