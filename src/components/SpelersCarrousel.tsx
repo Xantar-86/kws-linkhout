@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, User, X } from "lucide-react";
 import { POSITIES, type Kernlid } from "@/lib/kernen";
+import { alKlaar } from "@/lib/beelden";
 
 /** Het eerste woord van de naam. */
 function voornaam(naam: string): string {
@@ -100,6 +101,7 @@ function Voorlader({
         <Image
           key={bron}
           src={bron}
+          unoptimized={alKlaar(bron)}
           alt=""
           width={breedte}
           height={hoogte}
@@ -202,6 +204,7 @@ function Vergroting({
       <figure className="max-h-full px-10 sm:px-0" onClick={(e) => e.stopPropagation()}>
         <Image
           src={speler.groot!}
+          unoptimized={alKlaar(speler.groot)}
           alt={speler.naam}
           width={1050}
           height={1400}
@@ -272,6 +275,7 @@ function Kaart({ speler, onOpen }: { speler: Kernlid; onOpen?: () => void }) {
                 als silhouet zichtbaar. */}
             <Image
               src={speler.groot}
+              unoptimized={alKlaar(speler.groot)}
               alt={speler.naam}
               fill
               sizes="(max-width: 640px) 160px, (max-width: 1024px) 192px, 224px"

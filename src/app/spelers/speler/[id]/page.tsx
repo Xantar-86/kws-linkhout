@@ -29,6 +29,7 @@ import { ToestemmingKaart } from "../../ToestemmingWeergave";
 import { toestemmingenVanSpeler } from "@/lib/jeugd/toestemming";
 import { basisUrl } from "@/lib/jeugd/url";
 import { Balk, Kaart, Portret, datumKort, datumLang, tijdstip } from "../../Onderdelen";
+import { alKlaar } from "@/lib/beelden";
 
 const STATUS: Record<string, { tekst: string; kleur: string }> = {
   komt: { tekst: "Aanwezig", kleur: "bg-emerald-50 text-emerald-800" },
@@ -110,7 +111,7 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
 
       <section className="flex flex-wrap items-center gap-5 rounded-xl border border-zand-200 bg-white p-5 shadow-zacht">
         {foto ? (
-          <Image src={foto.groot} alt="" width={120} height={120} className="h-28 w-28 rounded-xl bg-zand-200 object-cover" />
+          <Image src={foto.groot} unoptimized={alKlaar(foto.groot)} alt="" width={120} height={120} className="h-28 w-28 rounded-xl bg-zand-200 object-cover" />
         ) : (
           <Portret foto={null} naam={naam} grootte={112} />
         )}

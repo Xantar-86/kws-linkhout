@@ -5,6 +5,7 @@ import Image from "next/image";
 import { ChevronLeft, ChevronRight, User, X } from "lucide-react";
 import type { Speler } from "@/lib/spelers";
 import { GEEN_VERGROTING, type Kernlid } from "@/lib/kernen";
+import { alKlaar } from "@/lib/beelden";
 
 /** Een lid van de kern waar wél een foto van is. */
 type MetFoto = Kernlid & { klein: string; groot: string };
@@ -57,6 +58,7 @@ function Voorlader({
         <Image
           key={bron}
           src={bron}
+          unoptimized={alKlaar(bron)}
           alt=""
           width={breedte}
           height={hoogte}
@@ -164,6 +166,7 @@ function Vergroting({
       >
         <Image
           src={persoon.groot}
+          unoptimized={alKlaar(persoon.groot)}
           alt={persoon.naam}
           width={1400}
           height={1400}
@@ -233,6 +236,7 @@ export function SpelersGalerij({ spelers }: { spelers: Kernlid[] }) {
                   dubbel zo groot en moet hij scherp blijven. */}
               <Image
                 src={speler.klein}
+                unoptimized={alKlaar(speler.klein)}
                 alt={speler.naam}
                 fill
                 sizes="(max-width: 640px) 60vw, 440px"
@@ -280,6 +284,7 @@ export function TrainerAvatar({ trainer }: { trainer: Speler }) {
       <div className="relative mr-3 h-10 w-10 shrink-0 overflow-hidden rounded-full bg-gray-100 shadow-sm">
         <Image
           src={trainer.klein}
+          unoptimized={alKlaar(trainer.klein)}
           alt={trainer.naam}
           fill
           sizes="80px"
@@ -302,6 +307,7 @@ export function TrainerAvatar({ trainer }: { trainer: Speler }) {
             versie op en wordt het uitvergrote beeld wazig. */}
         <Image
           src={trainer.klein}
+          unoptimized={alKlaar(trainer.klein)}
           alt={trainer.naam}
           fill
           sizes="256px"

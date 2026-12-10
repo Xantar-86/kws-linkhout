@@ -1,6 +1,7 @@
 import Image from "next/image";
 import type { Telling } from "@/lib/jeugd/gegevens";
 import { procent, totaal } from "@/lib/jeugd/gegevens";
+import { alKlaar } from "@/lib/beelden";
 
 /** Kleine bouwstenen die op meerdere pagina's van het dossier terugkomen. */
 
@@ -15,6 +16,7 @@ export function Portret({ foto, naam, grootte = 48 }: { foto: { klein: string } 
     return (
       <Image
         src={foto.klein}
+        unoptimized={alKlaar(foto.klein)}
         alt=""
         width={grootte}
         height={grootte}
