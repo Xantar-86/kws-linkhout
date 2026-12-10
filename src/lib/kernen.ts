@@ -122,7 +122,6 @@ export const KERNEN: Record<string, Kernspeler[]> = {
     { naam: "Mathieu Bammens" },
     { naam: "Mats Corten" },
     { naam: "Matteo Dekerf" },
-    { naam: "Prabhjot Singh" },
     { naam: "Vince Cleeren" },
   ],
 
@@ -141,7 +140,6 @@ export const KERNEN: Record<string, Kernspeler[]> = {
     { naam: "Aaron Sumbul" },
     { naam: "Ewoud Marteau" },
     { naam: "Gus Vanluydt" },
-    { naam: "Jules Van De Vijver" },
     { naam: "Louis Wynants" },
     { naam: "Milan Geebelen Canitez" },
     { naam: "Nand Fabré" },
@@ -282,7 +280,6 @@ export const KERNEN: Record<string, Kernspeler[]> = {
   U6: [
     { naam: "Aariz Singh" },
     { naam: "Ferre Swinnen" },
-    { naam: "Freijo Verboven" },
     { naam: "Jules Vandevenne" },
     { naam: "Lex Pira" },
     { naam: "Marlie Bossens" },
