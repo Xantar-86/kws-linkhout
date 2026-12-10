@@ -4,6 +4,7 @@ import Link from "next/link";
 import { huidigeGebruiker } from "@/lib/jeugd/toegang";
 import { aantalOpen, leestVertrouwelijk } from "@/lib/jeugd/vertrouwelijk";
 import { afmelden } from "./acties";
+import { AutoVernieuwen } from "./AutoVernieuwen";
 
 /**
  * Het spelersdossier van de jeugd. Staat niet in het menu, niet in de
@@ -58,6 +59,7 @@ export default async function SpelersLayout({ children }: { children: React.Reac
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 pb-16 pt-6">{children}</main>
+      {ik && <AutoVernieuwen />}
     </div>
   );
 }
