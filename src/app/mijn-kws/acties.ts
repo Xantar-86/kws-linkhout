@@ -7,12 +7,19 @@ import {
   emailVanAccount,
   geldigAdres,
   huidigAccount,
+  mijnSpeler,
   normaal,
+  spelersVanAdres,
+  vereisAccount,
   wachtwoordViaLink,
   wisSessie,
   zetSessie,
 } from "@/lib/mijn-kws/toegang";
 import { vraagLink } from "@/lib/mijn-kws/mail";
+import { stuurNaarClub } from "@/lib/mijn-kws/gesprek";
+import { basisUrl } from "@/lib/jeugd/url";
+import { PER_DAG, TAKEN, aanmeldingenVandaag, bewaarVrijwilliger } from "@/lib/mijn-kws/vrijwilligers";
+import { revalidatePath } from "next/cache";
 
 export type Staat = { fout?: string; ok?: string; link?: string; limiet?: boolean } | null;
 
@@ -78,4 +85,48 @@ export async function akkoordGeven(_vorige: Staat, form: FormData): Promise<Staa
 export async function afmelden() {
   await wisSessie();
   redirect("/mijn-kws");
+}
+
+/** Een bericht aan de jeugdcoördinator, of een reactie op een opmerking bij een evaluatie. */
+export async function berichtSturen(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisAccount();
+  const m = await mijnSpeler(ik, String(form.get("speler") ?? ""));
+  if (!m) return { fout: "Geen toegang tot deze speler." };
+  const tekst = String(form.get("tekst") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 4000);
+  if (tekst.length < 2) return { fout: "Schrijf eerst je bericht." };
+  const evaluatieId = String(form.get("evaluatie") ?? "") || undefined;
+  const naam = m.rol === "speler" ? `${m.speler.voornaam} ${m.speler.achternaam}` : m.speler.ouders.find((o) => o.email && normaal(o.email) === ik.email)?.naam?.trim() || null;
+  const r = await stuurNaarClub({ m, tekst, naam, evaluatieId, basis: await basisUrl() });
+  if (!r.ok) return { fout: r.bericht };
+  revalidatePath(`/mijn-kws/speler/${m.speler.id}`);
+  return { ok: r.bericht };
+}
+
+/** Aanbieden als vrijwilliger, voor een evenement of in het algemeen. */
+export async function vrijwilligerAanmelden(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisAccount();
+  const naam = String(form.get("naam") ?? "").trim().slice(0, 120);
+  const telefoon = String(form.get("telefoon") ?? "").trim().slice(0, 40) || null;
+  const evenement = String(form.get("evenement") ?? "").trim().slice(0, 200) || null;
+  const opmerking = String(form.get("opmerking") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 2000) || null;
+  const taken = form
+    .getAll("taak")
+    .map(String)
+    .filter((t): t is (typeof TAKEN)[number] => (TAKEN as readonly string[]).includes(t));
+  if (naam.length < 2) return { fout: "Vul je naam in." };
+  if (telefoon && !/^[+0-9 ./()-]{6,40}$/.test(telefoon)) return { fout: "Dat telefoonnummer lijkt niet te kloppen." };
+  if ((await aanmeldingenVandaag(ik.id)) >= PER_DAG) return { fout: "Je meldde je vandaag al een paar keer aan. Mail gerust naar info@kwslinkhout.be." };
+  const gezin = await spelersVanAdres(ik.email);
+  const r = await bewaarVrijwilliger({
+    account_id: ik.id,
+    naam,
+    email: ik.email,
+    telefoon,
+    evenement,
+    taken,
+    opmerking,
+    kinderen: gezin.map((m) => `${m.speler.voornaam} ${m.speler.achternaam} (${m.ploegen.map((p) => p.kort).join(", ")})`),
+  });
+  if (!r.ok) return { fout: r.fout };
+  return { ok: r.fout ?? "Bedankt! De club neemt contact met je op." };
 }

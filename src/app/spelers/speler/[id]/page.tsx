@@ -30,6 +30,7 @@ import { toestemmingenVanSpeler } from "@/lib/jeugd/toestemming";
 import { basisUrl } from "@/lib/jeugd/url";
 import { Balk, Kaart, Portret, datumKort, datumLang, tijdstip } from "../../Onderdelen";
 import { alKlaar } from "@/lib/beelden";
+import { TIJDENS, dmj, ongevallenVan, uitersteDatum } from "@/lib/mijn-kws/ongeval";
 
 const STATUS: Record<string, { tekst: string; kleur: string }> = {
   komt: { tekst: "Aanwezig", kleur: "bg-emerald-50 text-emerald-800" },
@@ -68,7 +69,7 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
   if (!s || !magSpeler(ik, s.ploegen)) notFound();
 
   const lijst = periodes();
-  const [alle, namen, perPeriode, recent, aandacht, notities, historiek, evals, toestemmingen, basis] = await Promise.all([
+  const [alle, namen, perPeriode, recent, aandacht, notities, historiek, evals, toestemmingen, basis, ongevallen] = await Promise.all([
     ploegen(),
     ploegNamen(),
     Promise.all(lijst.map((p) => aanwezigheid(p.van, p.tot, [s.id]).then((m) => m.get(s.id)))),
@@ -79,6 +80,8 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
     evaluatiesVanSpeler(s.id),
     toestemmingenVanSpeler(s.id),
     basisUrl(),
+    // De club krijgt een ongeval pas als de ouders het ingevulde formulier opladen.
+    ongevallenVan(s.id).then((l) => l.filter((o) => o.bestanden.length > 0)),
   ]);
   const zijnPloegen = alle.filter((p) => s.ploegen.includes(p.id));
   const naam = `${s.voornaam} ${s.achternaam}`;
@@ -250,6 +253,53 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
             )}
             <NotitieToevoegen actie={notitieToevoegen} spelerId={s.id} />
           </Kaart>
+
+          {ongevallen.length > 0 && (
+            <Kaart
+              titel="Ongevallen"
+              rechts={<span className="text-xs text-inkt-600">{coordinatorZicht ? "ingediend via Mijn KWS" : "details enkel voor coördinator en bestuur"}</span>}
+            >
+              <ul className="grid gap-4">
+                {ongevallen.map((o) => {
+                  const tot = uitersteDatum(o.datum);
+                  return (
+                    <li key={o.id} className="grid gap-1.5 border-l-2 border-primary-200 pl-3 text-sm">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">Ongeval van {dmj(o.datum)}</span>
+                        <span className="text-inkt-600">{TIJDENS[o.tijdens].toLowerCase()}</span>
+                        {coordinatorZicht && (
+                          <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${tot < nu ? "bg-zand-100 text-inkt-700" : "bg-amber-50 text-amber-800"}`}>
+                            Bond uiterlijk {dmj(tot)}
+                          </span>
+                        )}
+                      </span>
+                      {coordinatorZicht && (
+                        <>
+                          <span className="whitespace-pre-line">{o.beschrijving}</span>
+                          {o.letsel && <span className="text-inkt-700">Letsel: {o.letsel}</span>}
+                          <span className="text-xs text-inkt-600">
+                            Ingediend door {o.gemeld_door ?? "een ouder"} op {tijdstip(o.bestanden[0].opgeladen)}
+                            {o.email && <> · {o.email}</>}
+                            {o.telefoon && <> · {o.telefoon}</>}
+                          </span>
+                          <span className="flex flex-wrap gap-x-4 gap-y-1">
+                            <a href={`/spelers/ongeval/${o.id}/getuigschrift`} target="_blank" rel="noopener" className="font-medium text-primary-700 hover:underline">
+                              Leeg afgedrukt formulier
+                            </a>
+                            {o.bestanden.map((b, i) => (
+                              <a key={b.pad} href={`/spelers/ongeval/${o.id}/bestand/${i}`} target="_blank" rel="noopener" className="font-medium text-primary-700 hover:underline">
+                                Ingevuld formulier{o.bestanden.length > 1 ? ` ${i + 1}` : ""} ({dmj(b.opgeladen)})
+                              </a>
+                            ))}
+                          </span>
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </Kaart>
+          )}
         </div>
 
         <div className="grid content-start gap-5">

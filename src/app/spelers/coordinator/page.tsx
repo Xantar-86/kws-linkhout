@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/supabase";
-import { vereisGebruiker } from "@/lib/jeugd/toegang";
+import { magSpeler, vereisGebruiker } from "@/lib/jeugd/toegang";
 import { aandachtVoorSpelers, aanwezigheid, periodes, siteFoto, zichtbarePloegen, type Speler } from "@/lib/jeugd/gegevens";
 import { evaluatiesVanRonde, gesprekVoor, isOpen, rondes, status, type Evaluatie, type Ronde, type Status } from "@/lib/jeugd/evaluatie";
 import { leestVertrouwelijk, opmerkingen, type Opmerking } from "@/lib/jeugd/vertrouwelijk";
 import { Afhandelen, Beantwoorden } from "@/components/jeugd/Formulieren";
-import { vertrouwelijkAfhandelen, vertrouwelijkBeantwoorden } from "../evaluatie-acties";
-import { berichtenVoor, functieVan, ontvangers, type Bericht, type Ontvanger } from "@/lib/jeugd/antwoord";
+import { gesprekAfhandelen, gesprekBeantwoorden, vertrouwelijkAfhandelen, vertrouwelijkBeantwoorden } from "../evaluatie-acties";
+import { berichtenVanSpelers, berichtenVoor, functieVan, gesprekOpen as appGesprekOpen, ontvangers, type Bericht, type Ontvanger } from "@/lib/jeugd/antwoord";
 import { Berichten } from "@/components/jeugd/Berichten";
 import { Kaart, Portret, Procent, datumKort, tijdstip } from "../Onderdelen";
 import { GesprekkenSectie } from "../Gesprekken";
@@ -136,6 +136,48 @@ function OpmerkingKaart({
   );
 }
 
+function GesprekKaart({
+  spelerId,
+  naam,
+  foto,
+  ploeg,
+  naar,
+  berichten,
+  ik,
+}: {
+  spelerId: string;
+  naam: string;
+  foto: { klein: string } | null;
+  ploeg: string;
+  naar: Ontvanger[];
+  berichten: Bericht[];
+  ik: { naam: string; functie: string };
+}) {
+  const open = appGesprekOpen(berichten);
+  const laatste = [...berichten].reverse().find((b) => b.van === "ouders");
+  return (
+    <li className={`grid content-start gap-3 rounded-xl border p-4 ${open ? "border-primary-600 bg-white" : "border-zand-200 bg-zand-50"}`}>
+      <Link href={`/spelers/speler/${spelerId}`} className="flex w-fit items-center gap-3 hover:text-primary-700">
+        <Portret foto={foto} naam={naam} grootte={40} />
+        <span className="grid leading-tight">
+          <span className="font-semibold">{naam}</span>
+          <span className="text-xs text-inkt-600">{ploeg} · via Mijn KWS</span>
+        </span>
+      </Link>
+      <Berichten berichten={berichten} />
+      <Beantwoorden actie={gesprekBeantwoorden} id={spelerId} ontvangers={naar} naam={ik.naam} functie={ik.functie} eerder={berichten.some((b) => b.van === "club")} />
+      <div className="flex flex-wrap items-center gap-3">
+        {!open && laatste?.afgehandeld && (
+          <span className="text-sm text-inkt-700">
+            Afgehandeld{laatste.afgehandeld_door ? ` door ${laatste.afgehandeld_door}` : ""} op {datumKort(laatste.afgehandeld)}.
+          </span>
+        )}
+        <Afhandelen actie={gesprekAfhandelen} id={spelerId} af={!open} />
+      </div>
+    </li>
+  );
+}
+
 export default async function Coordinator() {
   const ik = await vereisGebruiker();
   if (!leestVertrouwelijk(ik)) redirect("/spelers");
@@ -192,9 +234,44 @@ export default async function Coordinator() {
   const gevraagd = await gevraagdeGesprekken(await laatsteRondes(ploegen));
   const [berichten, ...naarLijsten] = await Promise.all([berichtenVoor(lijst.map((o) => o.id)), ...lijst.map((o) => ontvangers(o))]);
   const naarPer = new Map(lijst.map((o, i) => [o.id, naarLijsten[i]]));
+
+  // Gesprekken die ouders zelf in Mijn KWS begonnen, enkel voor spelers die deze gebruiker mag zien.
+  const viaApp = await berichtenVanSpelers("alle");
+  const appOntbreekt = [...viaApp.keys()].filter((id) => !namen.has(id));
+  if (appOntbreekt.length) {
+    const { data } = await db().from("jeugd_spelers").select("id, voornaam, achternaam, ploegen, geboortedatum, extra").in("id", appOntbreekt);
+    for (const s of (data ?? []) as typeof spelers) namen.set(s.id, s);
+  }
+  const appGesprekken = [...viaApp.entries()]
+    .filter(([id]) => {
+      const s = namen.get(id);
+      return s && magSpeler(ik, s.ploegen);
+    })
+    .sort(([, a], [, b]) => (b.at(-1)?.aangemaakt ?? "").localeCompare(a.at(-1)?.aangemaakt ?? ""));
+  const appNaar = new Map(
+    await Promise.all(appGesprekken.map(async ([id]) => [id, await ontvangers({ ronde_id: null, speler_id: id })] as const)),
+  );
+  const appOpen = appGesprekken.filter(([, b]) => appGesprekOpen(b));
+  const appKlaar = appGesprekken.filter(([, b]) => !appGesprekOpen(b));
   const ondertekening = { naam: ik.naam, functie: functieVan(ik) };
   const gesprekken = gevraagd.length;
   const gesprekOpen = gevraagd.filter((g) => !g.besproken);
+
+  const gesprekKaart = ([id, berichtenLijst]: [string, Bericht[]]) => {
+    const s = namen.get(id);
+    return (
+      <GesprekKaart
+        key={id}
+        spelerId={id}
+        naam={s ? `${s.voornaam} ${s.achternaam}` : "Onbekende speler"}
+        foto={s ? siteFoto(s) : null}
+        ploeg={s?.ploegen.map((p) => kort.get(p)).filter(Boolean).join(", ") || "?"}
+        naar={appNaar.get(id) ?? []}
+        berichten={berichtenLijst}
+        ik={ondertekening}
+      />
+    );
+  };
 
   const opmerkingKaart = (o: Opmerking) => {
     const s = namen.get(o.speler_id);
@@ -224,9 +301,10 @@ export default async function Coordinator() {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <Tegel getal={open.length} label={open.length === 1 ? "open opmerking" : "open opmerkingen"} nadruk={open.length > 0} href="#opmerkingen" />
         <Tegel getal={gesprekken} label={`${gesprekken === 1 ? "gesprek gevraagd" : "gesprekken gevraagd"}${gesprekOpen.length < gesprekken ? `, ${gesprekOpen.length} nog te houden` : ""}`} href="#gesprekken" />
+        <Tegel getal={appOpen.length} label={appOpen.length === 1 ? "bericht via Mijn KWS" : "berichten via Mijn KWS"} nadruk={appOpen.length > 0} href="#berichten" />
         <Tegel getal={lopend} label={lopend === 1 ? "evaluatie loopt" : "evaluaties lopen"} />
         <Tegel getal={spelers.length} label="spelers" href="#spelers" />
       </div>
@@ -249,6 +327,28 @@ export default async function Coordinator() {
           <details className="group">
             <summary className="cursor-pointer text-sm font-medium text-primary-700">Afgehandeld ({klaar.length})</summary>
             <ul className="mt-3 grid gap-3 lg:grid-cols-2">{klaar.map(opmerkingKaart)}</ul>
+          </details>
+        )}
+      </section>
+
+      <section id="berichten" className="grid scroll-mt-6 gap-4">
+        <div className="grid gap-1">
+          <h2 className="font-display text-2xl font-bold uppercase">Berichten via Mijn KWS</h2>
+          <p className="max-w-3xl text-sm text-inkt-700">
+            Wat ouders (of spelers vanaf U15) zelf in Mijn KWS schrijven. De trainer ziet dit niet. Je antwoord gaat per mail vanuit KWS
+            Linkhout, met een knop naar het gesprek in Mijn KWS, en staat hier voor alle coördinatoren. Een antwoord handelt het bericht af; een
+            nieuw bericht zet het weer open.
+          </p>
+        </div>
+        {appOpen.length ? (
+          <ul className="grid gap-3 lg:grid-cols-2">{appOpen.map(gesprekKaart)}</ul>
+        ) : (
+          <p className="rounded-xl border border-zand-200 bg-white p-4 text-sm text-inkt-700">Er staan geen berichten open.</p>
+        )}
+        {appKlaar.length > 0 && (
+          <details className="group">
+            <summary className="cursor-pointer text-sm font-medium text-primary-700">Afgehandeld ({appKlaar.length})</summary>
+            <ul className="mt-3 grid gap-3 lg:grid-cols-2">{appKlaar.map(gesprekKaart)}</ul>
           </details>
         )}
       </section>

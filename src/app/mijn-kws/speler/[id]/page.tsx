@@ -13,6 +13,16 @@ import { Evolutie, Vergelijking, domeinScores } from "@/components/jeugd/Grafiek
 import { Balk, Portret } from "@/app/spelers/Onderdelen";
 import { Blok, Ring, datum, datumKort } from "../../Onderdelen";
 import { alKlaar } from "@/lib/beelden";
+import { wedstrijdBron } from "@/lib/mijn-kws/wedstrijden";
+import { WedstrijdenBlok } from "../../Wedstrijden";
+import { gesprekkenVan } from "@/lib/mijn-kws/gesprek";
+import { Berichten } from "@/components/jeugd/Berichten";
+import { BerichtFormulier } from "../../Gesprek";
+import { ongevallenVan } from "@/lib/mijn-kws/ongeval";
+import { KANALEN } from "@/lib/toestemming/velden";
+import { KORT, standPerKanaal } from "@/lib/jeugd/toestemming";
+import { OngevallenBlok } from "../../OngevallenBlok";
+import { MutualiteitBlok } from "../../MutualiteitBlok";
 
 const STATUS: Record<string, { tekst: string; kleur: string }> = {
   komt: { tekst: "Aanwezig", kleur: "bg-emerald-50 text-emerald-800" },
@@ -32,11 +42,14 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
   if (!m) notFound();
   const s = m.speler;
   const lijst = periodes();
-  const [o, perPeriode, recent, staf] = await Promise.all([
+  const [o, perPeriode, recent, staf, wedstrijden, gesprekken, ongevallen] = await Promise.all([
     overzicht(m),
     Promise.all(lijst.map((p) => aanwezigheid(p.van, p.tot, [s.id]).then((x) => x.get(s.id)))),
     recenteActiviteiten(s.id, 10),
     Promise.all(m.ploegen.map((p) => stafVanPloeg(p.id))).then((l) => l.flat()),
+    wedstrijdBron(m),
+    gesprekkenVan(m),
+    ongevallenVan(s.id),
   ]);
   const naam = `${s.voornaam} ${s.achternaam}`;
   const foto = siteFoto(s);
@@ -105,6 +118,8 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
+          <WedstrijdenBlok bron={wedstrijden} />
+
           <Blok titel="Aanwezigheid" rechts={<span className="text-xs text-inkt-600">volgens Spond</span>}>
             <div className="grid gap-5 sm:grid-cols-3">
               {lijst.map((p, i) => (
@@ -140,6 +155,7 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           <Blok titel="Toestemming foto's">
             {o.toestemming ? (
+              <>
               <div className="flex items-start gap-3">
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                 <p className="text-sm text-inkt-700">
@@ -147,6 +163,30 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
                   {o.toestemming.seizoen}. Iets wijzigen of intrekken? Vul het formulier opnieuw in of mail naar info@kwslinkhout.be.
                 </p>
               </div>
+              {(() => {
+                const stand = standPerKanaal(o.toestemming);
+                const gekend = KANALEN.filter((k) => stand[k.id] === "ja" || stand[k.id] === "nee");
+                if (!o.toestemming.keuzes)
+                  return <p className="text-sm text-inkt-600">De club neemt je keuzes nog over van het papieren formulier.</p>;
+                return (
+                  <ul className="grid gap-1.5">
+                    {gekend.map((k) => (
+                      <li key={k.id} className="flex items-start gap-2 text-sm">
+                        <span
+                          className={`mt-px inline-grid h-5 w-5 shrink-0 place-items-center rounded-md text-xs font-bold ${stand[k.id] === "ja" ? "bg-emerald-100 text-emerald-800" : "bg-primary-100 text-primary-800"}`}
+                        >
+                          {stand[k.id] === "ja" ? "✓" : "✕"}
+                        </span>
+                        <span className={stand[k.id] === "nee" ? "text-inkt-600" : ""}>
+                          {KORT[k.id]?.titel ?? k.id}
+                          <span className="sr-only">: {stand[k.id] === "ja" ? "ja" : "nee"}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                );
+              })()}
+              </>
             ) : (
               <div className="flex items-start gap-3">
                 <Camera className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
@@ -162,6 +202,8 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
               {o.toestemming ? "Opnieuw invullen" : "Formulier invullen"}
             </Link>
           </Blok>
+
+          <MutualiteitBlok spelerId={s.id} voornaam={s.voornaam} />
 
           {krachtGekoppeld() && (
             <Blok titel="Stabiliteitstraining">
@@ -203,6 +245,39 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
           )}
         </div>
       </div>
+
+      <OngevallenBlok spelerId={s.id} voornaam={s.voornaam} jij={jij} ongevallen={ongevallen} />
+
+      <section id="gesprek" className="scroll-mt-24">
+        <Blok titel="Gesprek met de jeugdcoördinator">
+          <p className="text-sm text-inkt-700">
+            {jij ? "Een vraag of iets dat je liever niet in de groep zet?" : `Een vraag of een bezorgdheid over ${s.voornaam}?`} Schrijf de
+            jeugdcoördinator. Dit lezen enkel de jeugdcoördinatoren en het bestuur, de trainer niet. Het antwoord krijg je per mail en vind je
+            hier terug.
+          </p>
+          {gesprekken.eigen.length > 0 && <Berichten berichten={gesprekken.eigen} voorOuders metNaam />}
+          <BerichtFormulier
+            spelerId={s.id}
+            knop={gesprekken.eigen.length ? "Nog een bericht sturen" : "Stuur een bericht"}
+          />
+          {gesprekken.opmerkingen.length > 0 && (
+            <div className="grid gap-4 border-t border-zand-200 pt-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-inkt-600">Je opmerkingen bij de evaluaties</h3>
+              {gesprekken.opmerkingen.map((g) => (
+                <div key={g.evaluatieId} className="grid gap-2">
+                  <p className="text-xs text-inkt-600">
+                    {g.ronde}
+                    {g.ingediend && <> · {datum(g.ingediend)}</>}
+                  </p>
+                  <p className="whitespace-pre-wrap border-l-4 border-primary-600 pl-3 text-[15px] leading-relaxed text-inkt-900">{g.opmerking}</p>
+                  <Berichten berichten={g.berichten} voorOuders metNaam />
+                  {g.berichten.some((b) => b.van === "club") && <BerichtFormulier spelerId={s.id} evaluatieId={g.evaluatieId} knop="Reageren" />}
+                </div>
+              ))}
+            </div>
+          )}
+        </Blok>
+      </section>
 
       <Blok titel="Verslagen van de trainer">
         {o.verslagen.length === 0 ? (

@@ -10,13 +10,13 @@ function wanneer(d: string): string {
   return new Date(d).toLocaleString("nl-BE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Brussels" });
 }
 
-export function Berichten({ berichten, voorOuders = false }: { berichten: Bericht[]; voorOuders?: boolean }) {
+export function Berichten({ berichten, voorOuders = false, metNaam = false }: { berichten: Bericht[]; voorOuders?: boolean; metNaam?: boolean }) {
   if (!berichten.length) return null;
   return (
     <ol className="grid gap-2">
       {berichten.map((b) => {
         const club = b.van === "club";
-        const wie = club ? `${b.door ?? "KWS Linkhout"}${voorOuders ? ", KWS Linkhout" : ""}` : voorOuders ? "Jij" : `Ouders${b.door ? ` (${b.door})` : ""}`;
+        const wie = club ? `${b.door ?? "KWS Linkhout"}${voorOuders ? ", KWS Linkhout" : ""}` : voorOuders ? (metNaam && b.door ? b.door : "Jij") : `Ouders${b.door ? ` (${b.door})` : ""}`;
         return (
           <li
             key={b.id}

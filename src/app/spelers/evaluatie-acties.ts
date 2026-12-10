@@ -28,7 +28,7 @@ import { leestVertrouwelijk, meld, vertrouwelijkeTekst } from "@/lib/jeugd/vertr
 import { verstuurPloeg } from "@/lib/jeugd/clubmail-versturen";
 import { magMailen } from "@/lib/jeugd/toegang";
 import { datumLang } from "./Onderdelen";
-import { ontvangers, verstuurAntwoord } from "@/lib/jeugd/antwoord";
+import { ontvangers, verstuurAntwoord, verstuurClubBericht } from "@/lib/jeugd/antwoord";
 
 const DATUM = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -373,6 +373,59 @@ export async function vertrouwelijkBeantwoorden(_vorige: Staat, form: FormData):
     .is("vertrouwelijk_afgehandeld", null);
   revalidatePath("/spelers", "layout");
   return { ok: uit.bericht };
+}
+
+// ---------------------------------------------------------------------------
+// Gesprekken die ouders in Mijn KWS begonnen
+
+async function gesprekToegang(spelerId: string) {
+  const ik = await vereisGebruiker();
+  if (!leestVertrouwelijk(ik)) return null;
+  const { data } = await db().from("jeugd_spelers").select("id, ploegen").eq("id", spelerId).maybeSingle();
+  if (!data || !magSpeler(ik, data.ploegen as string[])) return null;
+  return { ik, spelerId: data.id as string };
+}
+
+/** Antwoord van de coördinator op een bericht uit Mijn KWS, per mail en bewaard bij het gesprek. */
+export async function gesprekBeantwoorden(_vorige: Staat, form: FormData): Promise<Staat> {
+  const t = await gesprekToegang(String(form.get("id") ?? ""));
+  if (!t) return { fout: "Geen toegang." };
+  const tekst = String(form.get("tekst") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 4000);
+  if (tekst.length < 2) return { fout: "Schrijf eerst je antwoord." };
+  const gekozen = new Set(form.getAll("naar").map((x) => String(x).toLowerCase()));
+  const naar = (await ontvangers({ ronde_id: null, speler_id: t.spelerId })).filter((o) => gekozen.has(o.adres));
+  if (!naar.length) return { fout: "Kies minstens één ontvanger." };
+  const uit = await verstuurClubBericht({ ik: t.ik, spelerId: t.spelerId, naar, tekst, basis: await basisUrl() });
+  if (!uit.ok) return { fout: uit.bericht };
+  revalidatePath("/spelers", "layout");
+  return { ok: uit.bericht };
+}
+
+export async function gesprekAfhandelen(_vorige: Staat, form: FormData): Promise<Staat> {
+  const t = await gesprekToegang(String(form.get("id") ?? ""));
+  if (!t) return { fout: "Geen toegang." };
+  const af = form.get("af") === "1";
+  if (af) {
+    const { error } = await db()
+      .from("jeugd_berichten")
+      .update({ afgehandeld: new Date().toISOString(), afgehandeld_door: t.ik.naam })
+      .eq("speler_id", t.spelerId)
+      .eq("van", "ouders")
+      .is("afgehandeld", null);
+    if (error) return { fout: `Bewaren mislukt: ${error.message}` };
+  } else {
+    const { data } = await db()
+      .from("jeugd_berichten")
+      .select("id")
+      .eq("speler_id", t.spelerId)
+      .eq("van", "ouders")
+      .order("aangemaakt", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (data) await db().from("jeugd_berichten").update({ afgehandeld: null, afgehandeld_door: null }).eq("id", data.id);
+  }
+  revalidatePath("/spelers", "layout");
+  return { ok: af ? "Afgehandeld." : "Staat weer open." };
 }
 
 // ---------------------------------------------------------------------------

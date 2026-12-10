@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Camera, ChevronRight, ClipboardCheck, Sparkles } from "lucide-react";
+import { CalendarDays, Camera, ChevronRight, ClipboardCheck, MessageSquare, Sparkles } from "lucide-react";
 import { huidigAccount, normaal, spelersVanAdres, ZELF_VANAF_U, type MijnSpeler } from "@/lib/mijn-kws/toegang";
 import { isNieuw, overzicht, type Overzicht } from "@/lib/mijn-kws/gegevens";
 import { tegelsVoor } from "@/lib/mijn-kws/tegels";
@@ -11,6 +11,11 @@ import { Aanmelden } from "./Formulieren";
 import { InstallKaart } from "./Installeren";
 import { Band, Kop, Ring, TegelKaart } from "./Onderdelen";
 import { alKlaar } from "@/lib/beelden";
+import { wedstrijdBron } from "@/lib/mijn-kws/wedstrijden";
+import type { WedstrijdBron } from "@/lib/mijn-kws/wedstrijd-keuze";
+import { VolgendeWedstrijd } from "./Wedstrijden";
+import { gesprekkenVan, nieuwAntwoord } from "@/lib/mijn-kws/gesprek";
+import { Agenda } from "./Agenda";
 
 export default async function MijnKws() {
   const ik = await huidigAccount();
@@ -18,7 +23,11 @@ export default async function MijnKws() {
   if (!ik.akkoord) redirect("/mijn-kws/akkoord");
 
   const gezin = await spelersVanAdres(ik.email);
-  const overzichten = await Promise.all(gezin.map(overzicht));
+  const [overzichten, wedstrijden, gesprekken] = await Promise.all([
+    Promise.all(gezin.map(overzicht)),
+    Promise.all(gezin.map(wedstrijdBron)),
+    Promise.all(gezin.map(gesprekkenVan)),
+  ]);
   const zelf = gezin.find((m) => m.rol === "speler");
   const ouder = gezin.flatMap((m) => m.speler.ouders).find((o) => o.email && normaal(o.email) === ik.email);
   const voornaam = zelf?.speler.voornaam ?? ouder?.naam?.trim().split(/\s+/)[0] ?? "";
@@ -50,7 +59,7 @@ export default async function MijnKws() {
           <Kop>{gezin.length === 1 ? (zelf ? "Jouw profiel" : "Jouw speler") : "Jouw spelers"}</Kop>
           <div className="grid gap-4 md:grid-cols-2">
             {gezin.map((m, i) => (
-              <SpelerKaart key={m.speler.id} m={m} o={overzichten[i]} />
+              <SpelerKaart key={m.speler.id} m={m} o={overzichten[i]} w={wedstrijden[i]} antwoord={nieuwAntwoord(gesprekken[i])} />
             ))}
           </div>
         </section>
@@ -66,11 +75,13 @@ export default async function MijnKws() {
           ))}
         </div>
       </section>
+
+      {gezin.length > 0 && <Agenda naam={zelf ? `${zelf.speler.voornaam} ${zelf.speler.achternaam}` : (ouder?.naam?.trim() ?? "")} />}
     </div>
   );
 }
 
-function SpelerKaart({ m, o }: { m: MijnSpeler; o: Overzicht }) {
+function SpelerKaart({ m, o, w, antwoord }: { m: MijnSpeler; o: Overzicht; w: WedstrijdBron; antwoord: boolean }) {
   const s = m.speler;
   const naam = `${s.voornaam} ${s.achternaam}`;
   const foto = siteFoto(s);
@@ -106,7 +117,11 @@ function SpelerKaart({ m, o }: { m: MijnSpeler; o: Overzicht }) {
         <Ring procent={o.wedstrijd} label="wedstrijden dit seizoen" licht />
       </div>
 
-      {(teDoen.length > 0 || nieuw || !o.toestemming) && (
+      <VolgendeWedstrijd bron={w}>
+        <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+      </VolgendeWedstrijd>
+
+      {(teDoen.length > 0 || nieuw || antwoord || !o.toestemming) && (
         <div className="relative flex flex-wrap gap-2 text-xs font-semibold">
           {teDoen.length > 0 && (
             <span className="flex items-center gap-1.5 rounded-full bg-primary-600 px-3 py-1">
@@ -116,6 +131,11 @@ function SpelerKaart({ m, o }: { m: MijnSpeler; o: Overzicht }) {
           {nieuw && (
             <span className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-inkt-900">
               <Sparkles className="h-3.5 w-3.5 text-primary-700" /> Nieuw verslag van de trainer
+            </span>
+          )}
+          {antwoord && (
+            <span className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-inkt-900">
+              <MessageSquare className="h-3.5 w-3.5 text-primary-700" /> Antwoord van de jeugdcoördinator
             </span>
           )}
           {!o.toestemming && (

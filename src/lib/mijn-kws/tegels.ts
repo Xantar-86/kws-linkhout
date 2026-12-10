@@ -95,6 +95,26 @@ export const stabiliteitAdres = (m: MijnSpeler) => `/mijn-kws/stabiliteit/${m.sp
 
 export function tegelsVoor(gezin: MijnSpeler[]): Tegel[] {
   return TEGELS.filter((t) => !t.voor || t.voor(gezin)).map((t) => {
+    if (t.sleutel === "mutualiteit" && gezin.length > 0) {
+      return {
+        ...t,
+        tekst: "Het formulier voor je ziekenfonds, met de naam van de speler al ingevuld.",
+        href: `/mijn-kws/speler/${gezin[0].speler.id}#mutualiteit`,
+        keuzes: gezin.map((m) => ({ label: gezin.length > 1 ? m.speler.voornaam : "Formulieren", href: `/mijn-kws/speler/${m.speler.id}#mutualiteit`, extern: false })),
+      };
+    }
+    if (t.sleutel === "medisch" && gezin.length > 0) {
+      // Melden gebeurt per speler; de uitleg en het lege formulier blijven erbij.
+      return {
+        ...t,
+        tekst: "Het formulier van de bond half ingevuld afdrukken, laten invullen door de geneesheer en terug opladen.",
+        href: `/mijn-kws/speler/${gezin[0].speler.id}#ongeval`,
+        keuzes: [
+          ...gezin.map((m) => ({ label: gezin.length > 1 ? `Formulier voor ${m.speler.voornaam}` : "Formulier invullen", href: `/mijn-kws/speler/${m.speler.id}#ongeval`, extern: false })),
+          { label: "Wat moet je doen?", href: "/medisch/voetbalongeval", extern: false },
+        ],
+      };
+    }
     if (t.sleutel !== "stabiliteit" || !krachtGekoppeld() || gezin.length === 0) return t;
     // Meteen aangemeld als de juiste speler, zonder naam en pincode.
     if (gezin.length === 1) return { ...t, href: stabiliteitAdres(gezin[0]) };

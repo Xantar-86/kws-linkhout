@@ -51,8 +51,20 @@ function testAdres(): string | null {
 // ---------------------------------------------------------------------------
 // Berichten
 
-export type Bericht = { id: string; evaluatie_id: string; van: "club" | "ouders"; tekst: string; door: string | null; naar: string[]; aangemaakt: string };
-const VELDEN = "id, evaluatie_id, van, tekst, door, naar, aangemaakt";
+export type Bericht = {
+  id: string;
+  /** Bij een opmerking uit een evaluatie; anders hangt het gesprek aan de speler (Mijn KWS). */
+  evaluatie_id: string | null;
+  speler_id: string | null;
+  van: "club" | "ouders";
+  tekst: string;
+  door: string | null;
+  naar: string[];
+  aangemaakt: string;
+  afgehandeld: string | null;
+  afgehandeld_door: string | null;
+};
+const VELDEN = "id, evaluatie_id, speler_id, van, tekst, door, naar, aangemaakt, afgehandeld, afgehandeld_door";
 
 /** Alle berichten per evaluatie, oudste eerst. */
 export async function berichtenVoor(evaluatieIds: string[]): Promise<Map<string, Bericht[]>> {
@@ -60,8 +72,26 @@ export async function berichtenVoor(evaluatieIds: string[]): Promise<Map<string,
   if (!evaluatieIds.length) return uit;
   const { data, error } = await db().from("jeugd_berichten").select(VELDEN).in("evaluatie_id", evaluatieIds).order("aangemaakt").range(0, 4999);
   if (error) throw new Error(`Berichten: ${error.message}`);
-  for (const b of (data ?? []) as Bericht[]) uit.set(b.evaluatie_id, [...(uit.get(b.evaluatie_id) ?? []), b]);
+  for (const b of (data ?? []) as Bericht[]) uit.set(b.evaluatie_id!, [...(uit.get(b.evaluatie_id!) ?? []), b]);
   return uit;
+}
+
+/** De gesprekken die ouders in Mijn KWS begonnen, per speler, oudste bericht eerst. */
+export async function berichtenVanSpelers(spelerIds: string[] | "alle"): Promise<Map<string, Bericht[]>> {
+  const uit = new Map<string, Bericht[]>();
+  if (spelerIds !== "alle" && !spelerIds.length) return uit;
+  let q = db().from("jeugd_berichten").select(VELDEN).not("speler_id", "is", null);
+  if (spelerIds !== "alle") q = q.in("speler_id", spelerIds);
+  const { data, error } = await q.order("aangemaakt").range(0, 4999);
+  if (error) throw new Error(`Berichten: ${error.message}`);
+  for (const b of (data ?? []) as Bericht[]) uit.set(b.speler_id!, [...(uit.get(b.speler_id!) ?? []), b]);
+  return uit;
+}
+
+/** Staat een gesprek uit Mijn KWS open: het laatste bericht van de ouders is nog niet afgehandeld. */
+export function gesprekOpen(berichten: Bericht[]): boolean {
+  const laatste = [...berichten].reverse().find((b) => b.van === "ouders");
+  return Boolean(laatste && !laatste.afgehandeld);
 }
 
 // ---------------------------------------------------------------------------
@@ -73,16 +103,18 @@ export type Ontvanger = { adres: string; naam: string; kreegLink: boolean };
  * Naar wie het antwoord kan: de ouders van de speler (en de speler zelf als
  * hij een eigen adres heeft). Wie de link van de ouders kreeg, staat eerst.
  */
-export async function ontvangers(e: { ronde_id: string; speler_id: string }): Promise<Ontvanger[]> {
+export async function ontvangers(e: { ronde_id: string | null; speler_id: string }): Promise<Ontvanger[]> {
   const [s, { data }] = await Promise.all([
     leesSpeler(e.speler_id),
-    db()
-      .from("jeugd_mails")
-      .select("adres, links, status")
-      .eq("ronde_id", e.ronde_id)
-      .eq("speler_id", e.speler_id)
-      .eq("status", "verstuurd")
-      .range(0, 99),
+    e.ronde_id
+      ? db()
+          .from("jeugd_mails")
+          .select("adres, links, status")
+          .eq("ronde_id", e.ronde_id)
+          .eq("speler_id", e.speler_id)
+          .eq("status", "verstuurd")
+          .range(0, 99)
+      : Promise.resolve({ data: [] }),
   ]);
   const kreeg = new Set(
     ((data ?? []) as { adres: string; links: string[] }[]).filter((m) => m.links?.includes("ouders") && !m.adres.startsWith("test:")).map((m) => m.adres.toLowerCase()),
@@ -116,8 +148,18 @@ export function antwoordMail(m: {
   functie: string;
   basis: string;
   link: string;
+  /** Gesprek uit Mijn KWS in plaats van een opmerking bij een evaluatie. */
+  mijnKws?: boolean;
 }) {
-  const onderwerp = `Antwoord op je opmerking over ${m.voornaam}`;
+  const mk = Boolean(m.mijnKws);
+  const onderwerp = mk ? `Antwoord van KWS Linkhout over ${m.voornaam}` : `Antwoord op je opmerking over ${m.voornaam}`;
+  const kopRegel = mk ? "Mijn KWS" : "Spelersevaluatie";
+  const titel = mk ? "Antwoord op je bericht" : "Antwoord op je opmerking";
+  const knop = mk ? "Bekijk in Mijn KWS" : "Reageer";
+  const uitleg = mk
+    ? "Via de knop zie je het hele gesprek in Mijn KWS en kun je reageren. Nog geen account? Kies daar &quot;Eerste keer?&quot; met dit e-mailadres."
+    : "Via de knop zie je het hele gesprek en zien ook de andere jeugdco&ouml;rdinatoren je reactie.";
+  const citaatKop = mk ? "Je schreef" : "Je schreef bij de evaluatie";
   const groet = m.aan ? `Dag ${m.aan},` : "Dag,";
   const alineas = m.tekst.split(/\n\s*\n/).map((a) => a.trim()).filter(Boolean);
   const tekst = [
@@ -129,10 +171,10 @@ export function antwoordMail(m: {
     m.naam,
     m.functie,
     "",
-    "Reageren kan via deze link. Dan zien ook de andere jeugdcoördinatoren je reactie:",
+    mk ? "Het hele gesprek staat in Mijn KWS, waar je ook kunt reageren:" : "Reageren kan via deze link. Dan zien ook de andere jeugdcoördinatoren je reactie:",
     m.link,
     "",
-    `Je schreef bij de evaluatie (${m.ronde}):`,
+    mk ? "Je schreef:" : `Je schreef bij de evaluatie (${m.ronde}):`,
     ...m.opmerking.split("\n").map((r) => `> ${r}`),
   ].join("\n");
   const p = (s: string) => `<p style="margin:0 0 12px 0;font-size:15px;line-height:1.65;color:${TEKST};white-space:pre-wrap">${ontsnap(s)}</p>`;
@@ -142,22 +184,22 @@ export function antwoordMail(m: {
   <tr><td bgcolor="${INKT}" style="background:${INKT};padding:18px 24px">
     <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>
       <td style="padding-right:12px;vertical-align:middle"><img src="${m.basis}/images/kwslinkhout-logo.png" width="44" height="44" alt="KWS Linkhout" style="display:block;width:44px;height:44px"></td>
-      <td style="vertical-align:middle"><div style="color:#ffffff;font-size:15px;font-weight:700;letter-spacing:0.02em">K.W.S. LINKHOUT</div><div style="color:#c9c2c0;font-size:12px">Spelersevaluatie &middot; ${ontsnap(m.ploeg)}</div></td>
+      <td style="vertical-align:middle"><div style="color:#ffffff;font-size:15px;font-weight:700;letter-spacing:0.02em">K.W.S. LINKHOUT</div><div style="color:#c9c2c0;font-size:12px">${kopRegel} &middot; ${ontsnap(m.ploeg)}</div></td>
     </tr></table>
   </td></tr>
   <tr><td style="padding:26px 24px 8px 24px">
-    <h1 style="margin:0 0 2px 0;font-size:22px;line-height:1.3;color:${ROOD}">Antwoord op je opmerking</h1>
-    <p style="margin:0 0 18px 0;font-size:14px;color:${GRIJS}">${ontsnap(m.voornaam)} &middot; ${ontsnap(m.ronde)}</p>
+    <h1 style="margin:0 0 2px 0;font-size:22px;line-height:1.3;color:${ROOD}">${titel}</h1>
+    <p style="margin:0 0 18px 0;font-size:14px;color:${GRIJS}">${ontsnap(m.voornaam)}${m.ronde ? ` &middot; ${ontsnap(m.ronde)}` : ""}</p>
     ${p(groet)}
     ${alineas.map(p).join("\n    ")}
     <p style="margin:18px 0 18px 0;font-size:15px;line-height:1.65;color:${TEKST}">Vriendelijke groeten,<br><strong style="color:${INKT}">${ontsnap(m.naam)}</strong><br><span style="color:${GRIJS}">${ontsnap(m.functie)}</span></p>
     <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 6px 0"><tr>
-      <td bgcolor="${ROOD}" style="background:${ROOD};border-radius:10px"><a href="${ontsnap(m.link)}" style="display:inline-block;padding:13px 22px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none">Reageer &rarr;</a></td>
+      <td bgcolor="${ROOD}" style="background:${ROOD};border-radius:10px"><a href="${ontsnap(m.link)}" style="display:inline-block;padding:13px 22px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none">${knop} &rarr;</a></td>
     </tr></table>
-    <p style="margin:0 0 18px 0;font-size:13px;line-height:1.6;color:${GRIJS}">Via de knop zie je het hele gesprek en zien ook de andere jeugdco&ouml;rdinatoren je reactie.</p>
+    <p style="margin:0 0 18px 0;font-size:13px;line-height:1.6;color:${GRIJS}">${uitleg}</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${ZAND}" style="width:100%;border-collapse:collapse;background:${ZAND};border-radius:12px;margin:0 0 18px 0">
       <tr><td style="padding:14px 16px">
-        <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:${GRIJS};margin-bottom:6px">Je schreef bij de evaluatie</div>
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:${GRIJS};margin-bottom:6px">${citaatKop}</div>
         <div style="font-size:14px;line-height:1.6;color:${TEKST};white-space:pre-wrap">${ontsnap(m.opmerking)}</div>
       </td></tr>
     </table>
@@ -290,21 +332,22 @@ async function berichtVanCode(code: string): Promise<Bericht | null> {
 
 export async function gesprekVanCode(code: string): Promise<GesprekVoorOuders | null> {
   const b = await berichtVanCode(code);
-  if (!b) return null;
+  if (!b?.evaluatie_id) return null;
+  const evaluatieId = b.evaluatie_id;
   const { data: e } = await db()
     .from("jeugd_evaluaties")
     .select("id, ronde_id, speler_id, ploeg_id, rol, antwoorden, ingevuld_door, ingediend")
-    .eq("id", b.evaluatie_id)
+    .eq("id", evaluatieId)
     .maybeSingle();
   if (!e || e.rol !== "ouders") return null;
   const [s, { data: r }, { data: p }, berichten] = await Promise.all([
     leesSpeler(e.speler_id as string),
     db().from("jeugd_rondes").select("naam").eq("id", e.ronde_id).maybeSingle(),
     e.ploeg_id ? db().from("jeugd_ploegen").select("kort").eq("id", e.ploeg_id).maybeSingle() : Promise.resolve({ data: null }),
-    berichtenVoor([b.evaluatie_id]),
+    berichtenVoor([evaluatieId]),
   ]);
   return {
-    evaluatieId: b.evaluatie_id,
+    evaluatieId,
     spelerId: e.speler_id as string,
     voornaam: s?.voornaam ?? "je kind",
     ploeg: (p?.kort as string | undefined) ?? "",
@@ -312,7 +355,7 @@ export async function gesprekVanCode(code: string): Promise<GesprekVoorOuders | 
     opmerking: vertrouwelijkeTekst(e.antwoorden as Antwoorden),
     ingediend: (e.ingediend as string | null) ?? b.aangemaakt,
     ingevuldDoor: (e.ingevuld_door as string | null) ?? null,
-    berichten: berichten.get(b.evaluatie_id) ?? [],
+    berichten: berichten.get(evaluatieId) ?? [],
     open: Date.now() - new Date(b.aangemaakt).getTime() < CODE_DAGEN * 86_400_000,
   };
 }
@@ -334,7 +377,17 @@ export async function reageer(o: { code: string; tekst: string; naam: string | n
 }
 
 /** Mail naar het coördinatoradres (zoals bij een nieuwe opmerking). Faalt nooit naar de ouders toe. */
-async function meldReactie(m: { spelerId: string; voornaam: string; ploeg: string; ronde: string; tekst: string; naam: string | null; basis: string }): Promise<void> {
+export async function meldReactie(m: {
+  spelerId: string;
+  voornaam: string;
+  ploeg: string;
+  ronde: string;
+  tekst: string;
+  naam: string | null;
+  basis: string;
+  /** Een nieuw bericht uit Mijn KWS in plaats van een reactie op een antwoord. */
+  nieuw?: boolean;
+}): Promise<void> {
   try {
     // In testmodus naar het testadres; bij een demospeler nooit naar de echte coördinatoren.
     const test = testAdres();
@@ -342,8 +395,8 @@ async function meldReactie(m: { spelerId: string; voornaam: string; ploeg: strin
     const naar = test ? [test] : adressen(await coordinatorMail());
     const key = process.env.RESEND_API_KEY;
     if (!naar.length || !key) return;
-    const link = `${m.basis}/spelers/coordinator#opmerkingen`;
-    const onderwerp = `Reactie van de ouders: ${m.voornaam}${m.ploeg ? ` (${m.ploeg})` : ""}`;
+    const link = `${m.basis}/spelers/coordinator#${m.nieuw ? "berichten" : "opmerkingen"}`;
+    const onderwerp = `${m.nieuw ? "Bericht via Mijn KWS" : "Reactie van de ouders"}: ${m.voornaam}${m.ploeg ? ` (${m.ploeg})` : ""}`;
     const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${ZAND}" style="width:100%;border-collapse:collapse;background:${ZAND};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
 <tr><td style="padding:20px 10px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;max-width:600px;margin:0 auto;border-collapse:collapse;background:#ffffff;border-radius:14px;overflow:hidden">
@@ -354,9 +407,9 @@ async function meldReactie(m: { spelerId: string; voornaam: string; ploeg: strin
     </tr></table>
   </td></tr>
   <tr><td style="padding:26px 24px 8px 24px">
-    <h1 style="margin:0 0 2px 0;font-size:22px;line-height:1.3;color:${ROOD}">Reactie van de ouders</h1>
+    <h1 style="margin:0 0 2px 0;font-size:22px;line-height:1.3;color:${ROOD}">${m.nieuw ? "Bericht via Mijn KWS" : "Reactie van de ouders"}</h1>
     <p style="margin:0 0 18px 0;font-size:14px;color:${GRIJS}">${ontsnap(m.voornaam)}${m.ploeg ? ` &middot; ${ontsnap(m.ploeg)}` : ""} &middot; ${ontsnap(m.ronde)}</p>
-    <p style="margin:0 0 12px 0;font-size:15px;line-height:1.65;color:${TEKST}">De ouders${m.naam ? ` (${ontsnap(m.naam)})` : ""} reageerden op een antwoord van de club.</p>
+    <p style="margin:0 0 12px 0;font-size:15px;line-height:1.65;color:${TEKST}">${m.nieuw ? `${m.naam ? ontsnap(m.naam) : "De ouders"} stuurde${m.naam ? "" : "n"} een bericht via Mijn KWS.` : `De ouders${m.naam ? ` (${ontsnap(m.naam)})` : ""} reageerden op een antwoord van de club.`}</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;border-left:4px solid ${ROOD};margin:6px 0 18px 0">
       <tr><td style="padding:4px 0 4px 14px;font-size:15px;line-height:1.65;color:${INKT};white-space:pre-wrap">${ontsnap(m.tekst)}</td></tr>
     </table>
@@ -378,4 +431,107 @@ async function meldReactie(m: { spelerId: string; voornaam: string; ploeg: strin
   } catch (e) {
     console.error("[spelersdossier] melding reactie mislukt", e);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Gesprekken uit Mijn KWS: hangen aan de speler, niet aan een evaluatie
+
+/** Hoeveel berichten ouders per speler per dag sturen via Mijn KWS. */
+export const BERICHTEN_PER_DAG = 5;
+
+/**
+ * Antwoord van de club op een gesprek uit Mijn KWS. Bewaart het bericht en
+ * mailt het, met een knop naar de spelerspagina in Mijn KWS. De mails gaan
+ * via profiel_mails en tellen mee voor het gedeelde daglimiet.
+ */
+export async function verstuurClubBericht(o: {
+  ik: Gebruiker;
+  spelerId: string;
+  naar: Ontvanger[];
+  tekst: string;
+  basis: string;
+}): Promise<AntwoordResultaat> {
+  const sleutel = process.env.RESEND_API_KEY;
+  if (!sleutel) return { ok: false, bericht: "RESEND_API_KEY ontbreekt: er kan niets verstuurd worden." };
+  const test = testAdres();
+  const s = await leesSpeler(o.spelerId);
+  if (!s) return { ok: false, bericht: "Speler niet gevonden." };
+  const [{ data: p }, eerder] = await Promise.all([
+    s.ploegen?.[0] ? db().from("jeugd_ploegen").select("kort").eq("id", s.ploegen[0]).maybeSingle() : Promise.resolve({ data: null }),
+    berichtenVanSpelers([o.spelerId]).then((m) => m.get(o.spelerId) ?? []),
+  ]);
+
+  const berichtId = randomUUID();
+  const { error: fb } = await db().from("jeugd_berichten").insert({
+    id: berichtId,
+    speler_id: o.spelerId,
+    van: "club",
+    tekst: o.tekst,
+    door: o.ik.naam,
+    naar: o.naar.map((n) => n.adres),
+  });
+  if (fb) return { ok: false, bericht: `Bewaren mislukt: ${fb.message}` };
+  const weg = () => db().from("jeugd_berichten").delete().eq("id", berichtId);
+
+  const ids: string[] = [];
+  for (const n of o.naar) {
+    const { data: id, error } = await db().rpc("profiel_mail_reserveer", { p_email: test ? `test:${n.adres}` : n.adres, p_max: MAILS_PER_DAG });
+    if (error || !id) {
+      if (ids.length) await db().from("profiel_mails").delete().in("id", ids);
+      await weg();
+      return { ok: false, bericht: error ? `Versturen mislukt: ${error.message}` : `Vandaag zijn de ${MAILS_PER_DAG} mails van de jeugd op. Probeer het morgen opnieuw.` };
+    }
+    ids.push(id as string);
+  }
+
+  const een = o.naar.length === 1 ? o.naar[0] : null;
+  let aan = "";
+  if (een?.naam.endsWith(" zelf")) aan = s.voornaam;
+  else if (een) {
+    const v = een.naam.trim().split(/\s+/)[0] ?? "";
+    if (!/^(ouder|mama|papa|moeder|vader|mams|paps)$/i.test(v)) aan = v;
+  }
+  const laatste = [...eerder].reverse().find((b) => b.van === "ouders");
+  const m = antwoordMail({
+    voornaam: s.voornaam,
+    ploeg: (p?.kort as string | undefined) ?? "jeugd",
+    ronde: "",
+    aan,
+    tekst: o.tekst,
+    opmerking: laatste?.tekst ?? "",
+    naam: o.ik.naam,
+    functie: functieVan(o.ik),
+    basis: o.basis,
+    link: `${o.basis}/mijn-kws/speler/${o.spelerId}#gesprek`,
+    mijnKws: true,
+  });
+  try {
+    const antwoord = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${sleutel}`, "Content-Type": "application/json", "Idempotency-Key": `gesprek-${berichtId}` },
+      body: JSON.stringify({
+        from: afzender(),
+        to: test ? [test] : o.naar.map((n) => n.adres),
+        reply_to: GELDIG.test(o.ik.email) ? o.ik.email : CLUB_ADRES,
+        subject: test ? `[TEST voor ${o.naar.map((n) => n.adres).join(", ")}] ${m.onderwerp}` : m.onderwerp,
+        html: m.html,
+        text: m.tekst,
+      }),
+    });
+    const json = (await antwoord.json().catch(() => null)) as { id?: string; message?: string } | null;
+    if (!antwoord.ok || !json?.id) throw new Error(json?.message ?? `Resend antwoordde ${antwoord.status}`);
+    await db().from("profiel_mails").update({ status: "verstuurd", resend_id: json.id }).in("id", ids);
+  } catch (e) {
+    const fout = e instanceof Error ? e.message : String(e);
+    await Promise.all([db().from("profiel_mails").update({ status: "fout", fout }).in("id", ids), weg()]);
+    return { ok: false, bericht: `Niet verstuurd: ${fout}` };
+  }
+  // Een antwoord van de club handelt het openstaande bericht af.
+  await db()
+    .from("jeugd_berichten")
+    .update({ afgehandeld: new Date().toISOString(), afgehandeld_door: o.ik.naam })
+    .eq("speler_id", o.spelerId)
+    .eq("van", "ouders")
+    .is("afgehandeld", null);
+  return { ok: true, bericht: `Verstuurd naar ${o.naar.map((n) => n.adres).join(", ")}${test ? ` (testmodus: naar ${test})` : ""}.` };
 }
