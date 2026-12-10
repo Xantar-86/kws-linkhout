@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowUpRight, Camera, CheckCircle2, ClipboardCheck, Dumbbell } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Camera, CheckCircle2, ChevronRight, ClipboardCheck, Dumbbell } from "lucide-react";
 import { mijnSpeler, vereisAccount } from "@/lib/mijn-kws/toegang";
 import { isNieuw, overzicht } from "@/lib/mijn-kws/gegevens";
 import { krachtGekoppeld } from "@/lib/mijn-kws/kracht";
@@ -203,7 +203,7 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
             </Link>
           </Blok>
 
-          <MutualiteitBlok spelerId={s.id} voornaam={s.voornaam} />
+          <MutualiteitBlok speler={s} />
 
           {krachtGekoppeld() && (
             <Blok titel="Stabiliteitstraining">
@@ -278,6 +278,31 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
           )}
         </Blok>
       </section>
+
+      {o.ingevuld.length > 0 && (
+        <Blok titel={jij ? "Je ingevulde evaluaties" : "Jullie ingevulde evaluaties"}>
+          <p className="text-sm text-inkt-700">
+            Deze evaluaties zijn afgesloten. Je kunt je antwoorden nog altijd bekijken, maar niet meer aanpassen.
+          </p>
+          <ul className="grid gap-2">
+            {o.ingevuld.map((x) => (
+              <li key={x.ronde.id}>
+                <Link
+                  href={x.href}
+                  className="flex items-center gap-3 rounded-xl border border-zand-200 px-4 py-3 transition hover:border-inkt-600"
+                >
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" />
+                  <span className="grid gap-0.5">
+                    <span className="font-display text-base font-bold uppercase leading-tight">{x.ronde.naam}</span>
+                    <span className="text-xs text-inkt-600">Afgesloten op {datum(x.ronde.open_tot)}</span>
+                  </span>
+                  <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-inkt-600" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Blok>
+      )}
 
       <Blok titel="Verslagen van de trainer">
         {o.verslagen.length === 0 ? (

@@ -118,6 +118,7 @@ collections:
     fields:
       - { label: Titel, name: titel, widget: string, hint: "bv. Paaskamp 26 of Allerheiligen 25" }
       - { label: Volgorde, name: volgorde, widget: number, default: 50, value_type: int, hint: "Lager getal = hoger op de pagina. Bv. 10 voor nieuwste evenement, 100 voor 'Formulieren Lidgeld' onderaan." }
+      - { label: Kamp (online inschrijvingen), name: kamp, widget: string, required: false, hint: "Enkel bij een kamp met online inschrijvingen: het kamp-id, bv. allerheiligen-2026. Dan toont Mijn KWS ze enkel aan wie ingeschreven was en betaalde, en staan ze in het kampoverzicht. Voorlopig staan ze ook nog op de publieke pagina. Leeg laten voor het lidgeld." }
       - label: Documenten
         name: documenten
         widget: list
@@ -125,4 +126,4 @@ collections:
         fields:
           - { label: Mutualiteit, name: naam, widget: string, hint: "bv. CM, Helan, ..." }
           - { label: Beschrijving, name: beschrijving, widget: string, default: "Download het formulier" }
-          - { label: PDF-bestand, name: bestand, widget: file, hint: "Upload het PDF-formulier" }
+          - { label: PDF-bestand, name: bestand, widget: file, media_folder: /prive/mutualiteit, public_folder: /prive/mutualiteit, hint: "Upload het PDF-formulier. Het komt in een afgeschermde map; de site geeft het zelf door." }

@@ -115,12 +115,25 @@ export default async function EvaluatieViaLink({ params }: { params: Promise<{ t
             gesprek={ouders && modus !== "iedereen" ? { modus, voornaam: s.voornaam } : undefined}
           />
         ) : (
-          <section className="grid gap-2 rounded-xl border border-zand-200 bg-white p-5">
-            <h2 className="font-display text-xl font-bold uppercase">Deze evaluatie is afgesloten</h2>
-            <p className="text-inkt-700">
-              {e.ingediend ? "Bedankt, je antwoorden zijn goed aangekomen." : "Er kan niet meer ingevuld worden. Neem contact op met de trainer als je toch nog iets wilt meegeven."}
-            </p>
-          </section>
+          <>
+            <section className="grid gap-2 rounded-xl border border-zand-200 bg-white p-5">
+              <h2 className="font-display text-xl font-bold uppercase">Deze evaluatie is afgesloten</h2>
+              <p className="text-inkt-700">
+                {e.ingediend
+                  ? "Bedankt, je antwoorden zijn goed aangekomen. Hieronder kun je ze nog bekijken; aanpassen kan niet meer."
+                  : "Er kan niet meer ingevuld worden. Neem contact op met de trainer als je toch nog iets wilt meegeven."}
+              </p>
+            </section>
+            {e.ingediend && e.antwoorden && (
+              <section className="grid gap-4 rounded-xl border border-zand-200 bg-white p-5">
+                <div className="grid gap-1">
+                  <h2 className="font-display text-2xl font-bold uppercase">{ouders ? "Jullie antwoorden" : "Jouw antwoorden"}</h2>
+                  {e.ingevuld_door && <p className="text-sm text-inkt-600">Ingevuld door {e.ingevuld_door}.</p>}
+                </div>
+                <Verslag rol={e.rol} profiel={profiel} inst={inst} a={e.antwoorden} vertrouwelijk />
+              </section>
+            )}
+          </>
         )}
 
         <p className="text-xs text-inkt-600">

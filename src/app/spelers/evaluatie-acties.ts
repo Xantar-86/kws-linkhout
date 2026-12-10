@@ -1,7 +1,9 @@
 "use server";
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { MELDINGEN, meldOverSpeler } from "@/lib/mijn-kws/push";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
 import { magPloeg, magSpeler, vereisGebruiker, type Gebruiker } from "@/lib/jeugd/toegang";
@@ -270,6 +272,7 @@ export async function besprokenZetten(_vorige: Staat, form: FormData): Promise<S
   if (error) return { fout: `Bewaren mislukt: ${error.message}` };
   revalidatePath(`/spelers/evaluaties/${e.ronde_id}`, "layout");
   revalidatePath(`/spelers/speler/${e.speler_id}`);
+  if (!intrekken && form.get("vrijgeven") === "on") after(() => meldOverSpeler(e.speler_id, `verslag:${e.id}`, MELDINGEN.verslag(e.speler_id)));
   return { ok: intrekken ? "Het verslag is niet meer zichtbaar voor speler en ouders." : "Bewaard." };
 }
 
@@ -366,6 +369,7 @@ export async function vertrouwelijkBeantwoorden(_vorige: Staat, form: FormData):
   const r = await leesRonde(e.ronde_id);
   const uit = await verstuurAntwoord({ ik, evaluatie: e, naar, tekst, opmerking, ronde: r?.naam ?? "evaluatie", basis: await basisUrl() });
   if (!uit.ok) return { fout: uit.bericht };
+  after(() => meldOverSpeler(e.speler_id, `antwoord:${randomUUID()}`, MELDINGEN.antwoord(e.speler_id)));
   await db()
     .from("jeugd_evaluaties")
     .update({ vertrouwelijk_afgehandeld: new Date().toISOString(), vertrouwelijk_afgehandeld_door: ik.naam })
@@ -397,6 +401,7 @@ export async function gesprekBeantwoorden(_vorige: Staat, form: FormData): Promi
   if (!naar.length) return { fout: "Kies minstens één ontvanger." };
   const uit = await verstuurClubBericht({ ik: t.ik, spelerId: t.spelerId, naar, tekst, basis: await basisUrl() });
   if (!uit.ok) return { fout: uit.bericht };
+  after(() => meldOverSpeler(t.spelerId, `antwoord:${randomUUID()}`, MELDINGEN.antwoord(t.spelerId)));
   revalidatePath("/spelers", "layout");
   return { ok: uit.bericht };
 }

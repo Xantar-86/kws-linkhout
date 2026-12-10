@@ -51,6 +51,8 @@ export default function KampOverzicht() {
   const [fout, setFout] = useState("");
   const [zoek, setZoek] = useState("");
   const [filter, setFilter] = useState<"alle" | "open" | "betaald">("alle");
+  /** De mutualiteitsformulieren van dit kamp (uit het CMS, met het kamp-id erbij). */
+  const [formulieren, setFormulieren] = useState<{ naam: string; bestand: string }[]>([]);
 
   const haal = useCallback(async (geheim: string) => {
     setBezig(true);
@@ -74,6 +76,8 @@ export default function KampOverzicht() {
       setLijst(gegevens.inschrijvingen ?? []);
       setIngevoerd(geheim);
       bewaarWachtwoord(geheim);
+      const f = await fetch("/api/voetbalkamp/attest", { headers: { authorization: `Bearer ${geheim}` }, cache: "no-store" });
+      if (f.ok) setFormulieren(((await f.json()) as { formulieren: { naam: string; bestand: string }[] }).formulieren ?? []);
     } catch {
       setFout("Het overzicht kon niet opgehaald worden.");
     } finally {
@@ -119,6 +123,29 @@ export default function KampOverzicht() {
       nieuw.set(kenmerk, soort === "schrappen" ? { weg: true, tijd: Date.now() } : { betaald, tijd: Date.now() });
       return nieuw;
     });
+  }
+
+  async function attest(i: KampInschrijving, bestand: string) {
+    if (!ingevoerd || !bestand) return;
+    setFout("");
+    const antwoord = await fetch("/api/voetbalkamp/attest", {
+      method: "POST",
+      headers: { authorization: `Bearer ${ingevoerd}`, "content-type": "application/json" },
+      body: JSON.stringify({ kenmerk: i.kenmerk, bestand }),
+    });
+    if (!antwoord.ok) {
+      setFout("Het attest kon niet gemaakt worden.");
+      return;
+    }
+    const naam = formulieren.find((f) => f.bestand === bestand)?.naam ?? "Attest";
+    const url = URL.createObjectURL(await antwoord.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${KAMP.naam} ${naam} ${volledigeNaam(i)}.pdf`.replace(/[^\w .&-]+/g, "");
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 
   async function excel() {
@@ -323,6 +350,21 @@ export default function KampOverzicht() {
                           {i.betaald ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
                           {i.betaald ? "Betaald" : "Openstaand"}
                         </button>
+                        {i.betaald && formulieren.length > 0 && (
+                          <select
+                            value=""
+                            onChange={(e) => attest(i, e.target.value)}
+                            aria-label={`Attest mutualiteit voor ${volledigeNaam(i)}`}
+                            className="mt-2 block rounded-lg border border-zand-300 bg-white px-2 py-1 text-xs text-slate-700"
+                          >
+                            <option value="">Attest mutualiteit…</option>
+                            {formulieren.map((f) => (
+                              <option key={f.bestand} value={f.bestand}>
+                                {f.naam}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </td>
                       <td className="py-3">
                         <button

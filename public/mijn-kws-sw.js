@@ -16,3 +16,36 @@ self.addEventListener("fetch", (e) => {
   if (e.request.mode !== "navigate") return;
   e.respondWith(fetch(e.request).catch(() => new Response(OFFLINE, { headers: { "Content-Type": "text/html; charset=utf-8" } })));
 });
+
+// Meldingen: enkel een titel, een korte tekst en waar de melding naartoe leidt.
+self.addEventListener("push", (e) => {
+  let m = {};
+  try {
+    m = e.data ? e.data.json() : {};
+  } catch {
+    m = {};
+  }
+  const pad = typeof m.pad === "string" && m.pad.startsWith("/mijn-kws") ? m.pad : "/mijn-kws";
+  e.waitUntil(
+    self.registration.showNotification(m.titel || "Mijn KWS", {
+      body: m.tekst || "",
+      icon: "/app/icoon-192.png",
+      badge: "/app/icoon-192.png",
+      tag: m.tag || undefined,
+      data: { pad },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const doel = new URL((e.notification.data && e.notification.data.pad) || "/mijn-kws", self.location.origin).href;
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((vensters) => {
+      for (const v of vensters) {
+        if (v.url.startsWith(self.location.origin + "/mijn-kws") && "navigate" in v) return v.navigate(doel).then((x) => x && x.focus());
+      }
+      return self.clients.openWindow(doel);
+    }),
+  );
+});

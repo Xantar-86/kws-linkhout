@@ -16,6 +16,8 @@ import type { WedstrijdBron } from "@/lib/mijn-kws/wedstrijd-keuze";
 import { VolgendeWedstrijd } from "./Wedstrijden";
 import { gesprekkenVan, nieuwAntwoord } from "@/lib/mijn-kws/gesprek";
 import { Agenda } from "./Agenda";
+import { Meldingen } from "./Meldingen";
+import { publiekeSleutel } from "@/lib/mijn-kws/push";
 
 export default async function MijnKws() {
   const ik = await huidigAccount();
@@ -66,6 +68,7 @@ export default async function MijnKws() {
       )}
 
       <InstallKaart />
+      {gezin.length > 0 && publiekeSleutel() && <Meldingen sleutel={publiekeSleutel()!} />}
 
       <section className="grid gap-4">
         <Kop sub="Alles van de club op één plaats.">Voor jou klaargezet</Kop>

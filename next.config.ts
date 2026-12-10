@@ -7,6 +7,12 @@ const nextConfig: NextConfig = {
   // dat die pdf nodig is en ontbreekt hij in de serverfunctie op Vercel.
   outputFileTracingIncludes: {
     '/api/toestemming': ['./public/Docs/gdpr/*.pdf'],
+    // Mutualiteitsformulieren uit het CMS staan buiten public/ (prive/mutualiteit)
+    // en worden enkel na controle doorgegeven.
+    '/mijn-kws/mutualiteit/[id]': ['./prive/mutualiteit/**/*', './content/mutualiteit-secties/*.md'],
+    '/documenten-mutualiteit/pdf': ['./prive/mutualiteit/**/*', './content/mutualiteit-secties/*.md'],
+    '/api/voetbalkamp/attest': ['./prive/mutualiteit/**/*', './content/mutualiteit-secties/*.md'],
+    '/mijn-kws/speler/[id]': ['./content/mutualiteit-secties/*.md'],
   },
   async redirects() {
     return [

@@ -1,6 +1,6 @@
 import { Metadata } from "next";
 import { ogVoor } from "@/lib/seo";
-import { getMutualiteitSecties } from "@/lib/mutualiteit";
+import { KAMPEN_OOK_PUBLIEK, getMutualiteitSecties } from "@/lib/mutualiteit";
 import { DocumentenMutualiteitView } from "./View";
 
 export const metadata: Metadata = {
@@ -12,6 +12,8 @@ export const metadata: Metadata = {
 };
 
 export default async function DocumentenMutualiteitPage() {
-  const secties = await getMutualiteitSecties();
+  // Een kamp met online inschrijvingen hoort in Mijn KWS, voor wie meedeed.
+  // Voorlopig staat het ook nog hier, zie KAMPEN_OOK_PUBLIEK.
+  const secties = (await getMutualiteitSecties()).filter((s) => !s.kamp || KAMPEN_OOK_PUBLIEK);
   return <DocumentenMutualiteitView secties={secties} />;
 }

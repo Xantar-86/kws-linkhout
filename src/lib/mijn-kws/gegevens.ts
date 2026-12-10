@@ -19,6 +19,8 @@ export type Overzicht = {
   wedstrijd: number | null;
   verslagen: Verslag[];
   open: OpenEvaluatie[];
+  /** Afgesloten evaluaties die je invulde: blijven te bekijken via dezelfde link. */
+  ingevuld: OpenEvaluatie[];
   toestemming: Toestemming | null;
   toestemmingLink: string;
 };
@@ -37,10 +39,14 @@ export async function overzicht(m: MijnSpeler): Promise<Overzicht> {
   ]);
   const verslagen: Verslag[] = [];
   const open: OpenEvaluatie[] = [];
+  const ingevuld: OpenEvaluatie[] = [];
   for (const x of evals) {
     if (x.trainer?.ingediend && x.trainer.vrijgegeven) verslagen.push({ ronde: x.ronde, trainer: x.trainer, eigen: x.speler?.ingediend ? x.speler : undefined });
     const mijn = m.rol === "speler" ? x.speler : x.ouders;
-    if (mijn?.token && isOpen(x.ronde)) open.push({ ronde: x.ronde, href: `/evaluatie/${mijn.token}`, ingediend: Boolean(mijn.ingediend) });
+    if (!mijn?.token || x.ronde.status !== "verstuurd") continue;
+    const e = { ronde: x.ronde, href: `/evaluatie/${mijn.token}`, ingediend: Boolean(mijn.ingediend) };
+    if (isOpen(x.ronde)) open.push(e);
+    else if (e.ingediend) ingevuld.push(e);
   }
   return {
     seizoen: aanw,
@@ -48,6 +54,7 @@ export async function overzicht(m: MijnSpeler): Promise<Overzicht> {
     wedstrijd: procent(aanw?.wedstrijd),
     verslagen: verslagen.reverse(),
     open,
+    ingevuld: ingevuld.reverse(),
     toestemming: toestemmingen[0] ?? null,
     toestemmingLink: `/toestemming?voor=${linkToken(m.speler.id)}`,
   };

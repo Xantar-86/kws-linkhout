@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { bestandInhoud, isPrive } from "@/lib/mutualiteit";
 
 /**
  * Mutualiteitsformulieren met de naam van de speler al ingevuld.
@@ -45,9 +46,17 @@ const winAnsi = (t: string) => t.normalize("NFC").replace(/[^ -~ -ÿ]/g, "");
 
 export async function vulIn(bestand: string, s: { voornaam: string; achternaam: string }, basis: string): Promise<Uint8Array | null> {
   if (!kanInvullen(bestand)) return null;
-  const r = await fetch(`${basis}${encodeURI(bestand)}`);
-  if (!r.ok) return null;
-  const pdf = await PDFDocument.load(await r.arrayBuffer());
+  let bron: ArrayBuffer | Uint8Array;
+  if (isPrive(bestand)) {
+    const b = bestandInhoud(bestand);
+    if (!b) return null;
+    bron = new Uint8Array(b);
+  } else {
+    const r = await fetch(`${basis}${encodeURI(bestand)}`);
+    if (!r.ok) return null;
+    bron = await r.arrayBuffer();
+  }
+  const pdf = await PDFDocument.load(bron);
   const blad = pdf.getPage(0);
   const hoogte = blad.getHeight();
   const font = await pdf.embedFont(StandardFonts.Helvetica);

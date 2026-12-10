@@ -1,12 +1,22 @@
 import Link from "next/link";
 import { FileText } from "lucide-react";
-import { getMutualiteitSecties } from "@/lib/mutualiteit";
+import { getMutualiteitSecties, isPrive } from "@/lib/mutualiteit";
 import { kanInvullen } from "@/lib/mijn-kws/mutualiteit";
+import { kampenVan } from "@/lib/voetbalkamp/deelname";
 import { Blok } from "./Onderdelen";
 
 /** De formulieren voor de mutualiteit, met de naam van de speler al ingevuld. */
-export async function MutualiteitBlok({ spelerId, voornaam }: { spelerId: string; voornaam: string }) {
-  const secties = (await getMutualiteitSecties()).filter((s) => s.documenten.length > 0);
+export async function MutualiteitBlok({
+  speler,
+}: {
+  speler: { id: string; voornaam: string; achternaam: string; geboortedatum: string | null };
+}) {
+  const spelerId = speler.id;
+  const voornaam = speler.voornaam;
+  const alle = (await getMutualiteitSecties()).filter((s) => s.documenten.length > 0);
+  // Een kamp met online inschrijvingen: enkel als de speler ingeschreven was en betaalde.
+  const meegedaan = await kampenVan(alle.flatMap((s) => (s.kamp ? [s.kamp] : [])), speler);
+  const secties = alle.filter((s) => !s.kamp || meegedaan.has(s.kamp));
   if (secties.length === 0) return null;
   // Het lidgeld eerst: dat geldt voor iedereen, een kamp enkel voor wie meedeed.
   const geordend = [...secties].sort((a, b) => Number(/lidgeld/i.test(b.titel)) - Number(/lidgeld/i.test(a.titel)));
@@ -27,7 +37,11 @@ export async function MutualiteitBlok({ spelerId, voornaam }: { spelerId: string
               {s.documenten.map((d) => (
                 <a
                   key={d.bestand}
-                  href={kanInvullen(d.bestand) ? `/mijn-kws/mutualiteit/${spelerId}?bestand=${encodeURIComponent(d.bestand)}` : encodeURI(d.bestand)}
+                  href={
+                    kanInvullen(d.bestand) || s.kamp || isPrive(d.bestand)
+                      ? `/mijn-kws/mutualiteit/${spelerId}?bestand=${encodeURIComponent(d.bestand)}`
+                      : encodeURI(d.bestand)
+                  }
                   target="_blank"
                   rel="noopener"
                   className="flex items-center gap-1.5 rounded-full border border-zand-300 bg-white px-3.5 py-1.5 text-sm font-semibold text-inkt-900 transition hover:border-primary-600 hover:text-primary-700"

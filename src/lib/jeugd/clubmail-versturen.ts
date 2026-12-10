@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { after } from "next/server";
+import { MELDINGEN, meldOverSpeler } from "@/lib/mijn-kws/push";
 import { db } from "@/lib/supabase";
 import { SPELER_VELDEN, metContacten, type Speler } from "./gegevens";
 import { evaluatiesVanRonde, gesprekVoor, zorgVoorEvaluaties, type Ronde } from "./evaluatie";
@@ -172,6 +174,13 @@ export async function verstuurPloeg(o: { r: Ronde; ploegId: string; ploegKort: s
     return { ok: false, bericht: `Niets verstuurd voor ${o.ploegKort}: ${fout}` };
   }
 
+  // Ook een melding op de gsm voor wie die in Mijn KWS aanzette.
+  if (!test) {
+    const spelers = [...new Set(plan.mails.map((m) => m.spelerId))];
+    after(async () => {
+      for (const id of spelers) await meldOverSpeler(id, `evaluatie:${o.r.id}:${id}`, MELDINGEN.evaluatie(id, o.r.naam));
+    });
+  }
   const extra = plan.zonderAdres.length ? ` Zonder mailadres: ${plan.zonderAdres.join(", ")}.` : "";
   return {
     ok: true,

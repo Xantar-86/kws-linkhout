@@ -109,7 +109,15 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
             {r.gesprek === "iedereen" ? <> · gesprek met elke speler</> : <> · gesprek enkel op vraag</>}
           </p>
         </div>
-        {beheer && <VerwijderRonde actie={rondeVerwijderen} id={id} metAntwoorden={heeftAntwoorden} />}
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href={`/spelers/evaluaties/${id}/overzicht`}
+            className="rounded-lg border border-zand-200 bg-white px-4 py-2.5 text-sm font-semibold text-inkt-900 hover:border-inkt-600"
+          >
+            Vragen bekijken
+          </Link>
+          {beheer && <VerwijderRonde actie={rondeVerwijderen} id={id} metAntwoorden={heeftAntwoorden} />}
+        </div>
       </div>
 
       {zichtbaar.map((ploegId) => {

@@ -18,6 +18,7 @@ import {
 import { vraagLink } from "@/lib/mijn-kws/mail";
 import { stuurNaarClub } from "@/lib/mijn-kws/gesprek";
 import { basisUrl } from "@/lib/jeugd/url";
+import { bewaarToestel, geldigToestel, verwijderToestel } from "@/lib/mijn-kws/push";
 import { PER_DAG, TAKEN, aanmeldingenVandaag, bewaarVrijwilliger } from "@/lib/mijn-kws/vrijwilligers";
 import { revalidatePath } from "next/cache";
 
@@ -129,4 +130,17 @@ export async function vrijwilligerAanmelden(_vorige: Staat, form: FormData): Pro
   });
   if (!r.ok) return { fout: r.fout };
   return { ok: r.fout ?? "Bedankt! De club neemt contact met je op." };
+}
+
+/** Meldingen op dit toestel aanzetten: het abonnement van de browser bewaren. */
+export async function pushAanzetten(toestel: unknown): Promise<{ ok: boolean }> {
+  const ik = await vereisAccount();
+  if (!geldigToestel(toestel)) return { ok: false };
+  return { ok: await bewaarToestel(ik.id, toestel) };
+}
+
+export async function pushUitzetten(endpoint: string): Promise<{ ok: boolean }> {
+  const ik = await vereisAccount();
+  if (typeof endpoint === "string" && endpoint.length < 1000) await verwijderToestel(ik.id, endpoint);
+  return { ok: true };
 }

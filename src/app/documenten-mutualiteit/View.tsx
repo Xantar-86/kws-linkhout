@@ -9,6 +9,8 @@ import { PaginaKop } from "@/components/PaginaKop";
 function bestandHref(bestand: string): string {
   if (!bestand) return "#";
   if (/^https?:\/\//i.test(bestand)) return bestand;
+  // Via het CMS opgeladen: staat buiten public/, de site geeft het door.
+  if (bestand.startsWith("/prive/")) return `/documenten-mutualiteit/pdf?bestand=${encodeURIComponent(bestand)}`;
   const prefix = bestand.startsWith("/") ? "" : "/";
   return (
     prefix +

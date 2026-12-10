@@ -19,12 +19,16 @@ type Versie = { ploegen: string[]; profiel: Profiel };
 
 export default async function Overzicht({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { r, kort, beheer } = await rondeVoorPagina(id);
-  if (r.status !== "concept" || !beheer) redirect(`/spelers/evaluaties/${id}`);
+  const { r, kort, beheer, zichtbaar: eigenPloegen } = await rondeVoorPagina(id);
+  // Een concept is enkel voor wie de ronde beheert. Eens online mag iedereen die
+  // de ronde ziet de vragen nalezen, zonder iets te kunnen wijzigen.
+  const concept = r.status === "concept";
+  if (concept ? !beheer : r.status !== "verstuurd") redirect(`/spelers/evaluaties/${id}`);
+  const getoond = concept ? r.ploegen : eigenPloegen;
   const inst = instellingen(r);
   // Ploegen met precies dezelfde vragen krijgen samen één voorbeeld.
   const versies: Versie[] = [];
-  for (const p of r.ploegen) {
+  for (const p of getoond) {
     const k = kort.get(p);
     const profiel: Profiel = { groep: groepVanPloeg(k), u: uVanPloeg(k), keeper: false };
     const sleutel = (x: Profiel) =>
@@ -35,29 +39,43 @@ export default async function Overzicht({ params }: { params: Promise<{ id: stri
     if (zelfde) zelfde.ploegen.push(k ?? "?");
     else versies.push({ ploegen: [k ?? "?"], profiel });
   }
-  const { count } = await db()
-    .from("jeugd_spelers")
-    .select("id", { count: "exact", head: true })
-    .overlaps("ploegen", r.ploegen)
-    .eq("actief", true);
+  const { count } = concept
+    ? await db()
+        .from("jeugd_spelers")
+        .select("id", { count: "exact", head: true })
+        .overlaps("ploegen", r.ploegen)
+        .eq("actief", true)
+    : { count: 0 };
 
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-2">
-          <Link href="/spelers/evaluaties" className="text-sm text-inkt-600 hover:text-primary-700">← Evaluaties</Link>
+          {concept ? (
+            <Link href="/spelers/evaluaties" className="text-sm text-inkt-600 hover:text-primary-700">← Evaluaties</Link>
+          ) : (
+            <Link href={`/spelers/evaluaties/${id}`} className="text-sm text-inkt-600 hover:text-primary-700">← Terug naar de evaluatie</Link>
+          )}
           <h1 className="font-display text-3xl font-bold uppercase">{r.naam}</h1>
-          <p className="text-sm text-inkt-700">{r.ploegen.map((p) => kort.get(p)).join(", ")}</p>
-          <Stappen id={id} stap={3} />
+          <p className="text-sm text-inkt-700">{getoond.map((p) => kort.get(p)).join(", ")}</p>
+          {concept && <Stappen id={id} stap={3} />}
         </div>
-        <VerwijderRonde actie={rondeVerwijderen} id={id} metAntwoorden={false} />
+        {concept && <VerwijderRonde actie={rondeVerwijderen} id={id} metAntwoorden={false} />}
       </div>
 
-      <p className="max-w-3xl text-sm text-inkt-700">
-        Zo ziet de evaluatie eruit. Wil je nog een eigen vraag toevoegen? Ga terug naar <Link href={`/spelers/evaluaties/${id}/vragen`} className="font-medium text-primary-700">vragen</Link>.
-        {versies.length > 1 && " Er zijn meerdere leeftijden: elke speler krijgt automatisch de versie voor zijn leeftijd."} Keepers
-        (vanaf U8) duid je na het online zetten aan bij de speler; zij krijgen dan de keepersversie.
-      </p>
+      {concept ? (
+        <p className="max-w-3xl text-sm text-inkt-700">
+          Zo ziet de evaluatie eruit. Wil je nog een eigen vraag toevoegen? Ga terug naar <Link href={`/spelers/evaluaties/${id}/vragen`} className="font-medium text-primary-700">vragen</Link>.
+          {versies.length > 1 && " Er zijn meerdere leeftijden: elke speler krijgt automatisch de versie voor zijn leeftijd."} Keepers
+          (vanaf U8) duid je na het online zetten aan bij de speler; zij krijgen dan de keepersversie.
+        </p>
+      ) : (
+        <p className="max-w-3xl text-sm text-inkt-700">
+          Dit zijn de vragen van deze evaluatie, precies zoals de trainer, de spelers en de ouders ze te zien krijgen, met de eigen
+          vragen erbij. De evaluatie staat online, dus de vragen liggen vast.
+          {versies.length > 1 && " Elke speler kreeg automatisch de versie voor zijn leeftijd."}
+        </p>
+      )}
 
       {versies.map((versie, j) => {
         const delen: { titel: string; rol: EvalRol; profiel: Profiel }[] = [
@@ -94,13 +112,15 @@ export default async function Overzicht({ params }: { params: Promise<{ id: stri
         );
       })}
 
-      <Kaart titel="Online zetten">
-        <p className="text-sm text-inkt-700">
-          Online zetten verstuurt nog niets. Het maakt voor elke speler en elke ouder een eigen link aan. Daarna verstuurt de
-          jeugdcoördinator de mails per ploeg via info@kwslinkhout.be. Wat ze invullen, komt meteen op de fiche van de juiste speler.
-        </p>
-        <Versturen actie={rondeVersturen} id={id} tot={r.open_tot} aantal={count ?? 0} />
-      </Kaart>
+      {concept && (
+        <Kaart titel="Online zetten">
+          <p className="text-sm text-inkt-700">
+            Online zetten verstuurt nog niets. Het maakt voor elke speler en elke ouder een eigen link aan. Daarna verstuurt de
+            jeugdcoördinator de mails per ploeg via info@kwslinkhout.be. Wat ze invullen, komt meteen op de fiche van de juiste speler.
+          </p>
+          <Versturen actie={rondeVersturen} id={id} tot={r.open_tot} aantal={count ?? 0} />
+        </Kaart>
+      )}
     </div>
   );
 }
