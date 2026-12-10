@@ -1,6 +1,11 @@
 import type { WedstrijdEvent } from "@/types";
 
-const RBFA_GRAPHQL = "https://datalake-prod2018.rbfa.be/graphql";
+// Sinds december 2026 op de eigen site van de bond; het oude adres
+// (datalake-prod2018.rbfa.be) bestaat niet meer.
+const RBFA_GRAPHQL = "https://www.rbfa.be/graphql";
+
+/** Gespeeld, of beslist met een forfait (dan staat de forfaitscore er ook). */
+const isAfgelopen = (state: string | null) => state === "finished" || /^forfeit/i.test(state ?? "");
 const LINKHOUT_CLUB_ID = "1595";
 
 const TEAM_CALENDAR_QUERY = `query GetTeamCalendar($teamId: ID!, $language: Language!, $sortByDate: SortDirection) {
@@ -173,7 +178,7 @@ export async function getRbfaUitslagen(teamId: string): Promise<RbfaUitslag[]> {
   const matches: RbfaResultMatch[] = json?.data?.teamCalendar ?? [];
 
   return matches
-    .filter((m) => m.startTime && m.state === "finished" && m.homeTeam && m.awayTeam)
+    .filter((m) => m.startTime && isAfgelopen(m.state) && m.homeTeam && m.awayTeam)
     .map((m) => {
       const doelpunten: Doelpunt[] = [];
       let thuisScore = 0;
@@ -411,7 +416,7 @@ export function seizoenUitAntwoord(json: unknown): SeizoenWedstrijd[] {
       .map((m) => {
         const eigenThuis = m.homeTeam!.clubId === LINKHOUT_CLUB_ID;
         const gespeeld =
-          m.state === "finished" && m.outcome?.homeTeamGoals != null && m.outcome?.awayTeamGoals != null;
+          isAfgelopen(m.state) && m.outcome?.homeTeamGoals != null && m.outcome?.awayTeamGoals != null;
         const thuisScore = gespeeld ? m.outcome!.homeTeamGoals : null;
         const uitScore = gespeeld ? m.outcome!.awayTeamGoals : null;
         let resultaat: SeizoenWedstrijd["resultaat"] = null;

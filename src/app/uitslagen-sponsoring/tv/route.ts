@@ -217,7 +217,7 @@ body { background: #0b0708; color: #fff; font-family: "Inter", system-ui, sans-s
 const SCRIPT = `
 (function () {
   'use strict';
-  var GRAPHQL = 'https://datalake-prod2018.rbfa.be/graphql';
+  var GRAPHQL = 'https://www.rbfa.be/graphql';
   var LINKHOUT = '1595';
   var TZ = 'Europe/Brussels';
   var PLOEGEN_PER_SPONSOR = 4;
@@ -316,7 +316,7 @@ const SCRIPT = `
     }).map(function (m) {
       var eigenThuis = m.homeTeam.clubId === LINKHOUT;
       var o = m.outcome || {};
-      var gespeeld = m.state === 'finished' && o.homeTeamGoals != null && o.awayTeamGoals != null;
+      var gespeeld = (m.state === 'finished' || /^forfeit/i.test(m.state)) && o.homeTeamGoals != null && o.awayTeamGoals != null;
       var ts = gespeeld ? o.homeTeamGoals : null, us = gespeeld ? o.awayTeamGoals : null;
       var resultaat = null;
       if (ts != null && us != null) {
