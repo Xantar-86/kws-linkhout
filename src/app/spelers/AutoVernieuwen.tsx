@@ -35,9 +35,15 @@ function ietsIngevuld(): boolean {
  * - zodra iemand in een formulier begint te typen, te klikken of te kiezen,
  *   tot het verstuurd is of je naar een andere pagina gaat;
  * - als de cursor in een veld staat of er iets ingevuld is dat nog niet weg is;
- * - als het tabblad niet zichtbaar is (bij terugkomen na een minuut: meteen).
+ * - als het tabblad niet zichtbaar is.
+ *
+ * Komt het tabblad of de app terug in beeld, dan meteen als de laatste
+ * vernieuwing langer dan `terugNa` geleden is. Voor Mijn KWS op de gsm is dat
+ * kort: wie de app terug opent, wil zien wat er veranderd is.
+ *
+ * Gebruikt in het spelersdossier en in Mijn KWS.
  */
-export function AutoVernieuwen() {
+export function AutoVernieuwen({ terugNa = ELKE }: { terugNa?: number }) {
   const router = useRouter();
   const pad = usePathname();
   const laatst = useRef(0);
@@ -48,12 +54,14 @@ export function AutoVernieuwen() {
     bezig.current = false;
     if (INVULPAGINA.test(pad)) return;
 
-    const probeer = () => {
+    const probeer = (drempel: number) => {
       if (document.visibilityState !== "visible" || bezig.current || inEenVeld() || ietsIngevuld()) return;
-      if (Date.now() - laatst.current < ELKE - 1000) return;
+      if (Date.now() - laatst.current < drempel - 1000) return;
       laatst.current = Date.now();
       router.refresh();
     };
+    const tik = () => probeer(ELKE);
+    const terug = () => probeer(terugNa);
     // Elke aanraking van een formulier telt: ook knoppen zoals scores of keuzes.
     const raakt = (e: Event) => {
       const doel = e.target as HTMLElement | null;
@@ -70,21 +78,23 @@ export function AutoVernieuwen() {
       }, 3000);
     };
 
-    const klok = setInterval(probeer, 15_000);
-    document.addEventListener("visibilitychange", probeer);
+    const klok = setInterval(tik, 15_000);
+    document.addEventListener("visibilitychange", terug);
+    window.addEventListener("pageshow", terug);
     document.addEventListener("input", raakt, true);
     document.addEventListener("change", raakt, true);
     document.addEventListener("click", raakt, true);
     document.addEventListener("submit", verstuurd, true);
     return () => {
       clearInterval(klok);
-      document.removeEventListener("visibilitychange", probeer);
+      document.removeEventListener("visibilitychange", terug);
+      window.removeEventListener("pageshow", terug);
       document.removeEventListener("input", raakt, true);
       document.removeEventListener("change", raakt, true);
       document.removeEventListener("click", raakt, true);
       document.removeEventListener("submit", verstuurd, true);
     };
-  }, [router, pad]);
+  }, [router, pad, terugNa]);
 
   return null;
 }

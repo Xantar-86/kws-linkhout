@@ -6,6 +6,7 @@ import { aantalOngelezen } from "@/lib/mijn-kws/push";
 import { afmelden } from "./acties";
 import { AppKoppeling } from "./Installeren";
 import { Belletje } from "./Belletje";
+import { AutoVernieuwen } from "../spelers/AutoVernieuwen";
 
 /**
  * Mijn KWS: de spelersomgeving voor ouders en spelers. Staat niet in de
@@ -66,6 +67,7 @@ export default async function ProfielLayout({ children }: { children: React.Reac
         </div>
       </footer>
       <AppKoppeling />
+      {ik?.akkoord && <AutoVernieuwen terugNa={10_000} />}
     </div>
   );
 }
