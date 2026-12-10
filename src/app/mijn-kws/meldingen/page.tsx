@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bell, ChevronRight, X } from "lucide-react";
+import { Bell, ChevronRight, Trash2 } from "lucide-react";
 import { vereisAccount } from "@/lib/mijn-kws/toegang";
 import { allesGelezen, meldingenVan, publiekeSleutel } from "@/lib/mijn-kws/push";
 import { Meldingen } from "../Meldingen";
@@ -69,7 +69,7 @@ export default async function MeldingenPagina() {
                     aria-label={`Melding "${m.titel}" wissen`}
                     className="grid w-11 place-items-center rounded-xl border border-zand-200 bg-white text-inkt-600 transition hover:border-primary-600 hover:text-primary-700"
                   >
-                    <X className="h-4 w-4" />
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </form>
               </li>
