@@ -324,7 +324,7 @@ export const KERNEN: Record<string, Kernspeler[]> = {
     { naam: "Noah Stockmans" },
     { naam: "Oscar Cleeren" },
     { naam: "Stan Clemens" },
-    { naam: "Vicor Darville" },
+    { naam: "Victor Darville" },
     { naam: "Vik Tielens" },
   ],
 };
