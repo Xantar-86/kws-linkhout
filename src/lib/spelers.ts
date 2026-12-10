@@ -494,10 +494,10 @@ export const spelers: Speler[] = [
     "groot": "/images/spelers/mats-van-der-leun-d44e9ccf.webp"
   },
   {
-    "naam": "Mats-Alexander Tutenel",
+    "naam": "Mats-Aleksander Tutenel",
     "ploeg": "U17A",
-    "klein": "/images/spelers/mats-alexander-tutenel-8b0f5e67-klein.webp",
-    "groot": "/images/spelers/mats-alexander-tutenel-8b0f5e67.webp"
+    "klein": "/images/spelers/mats-aleksander-tutenel-8b0f5e67-klein.webp",
+    "groot": "/images/spelers/mats-aleksander-tutenel-8b0f5e67.webp"
   },
   {
     "naam": "Matthias Corten",
