@@ -38,6 +38,8 @@ const ZONDER_OMLIJSTING = [
   "alles-online",
   // De evaluatie via een persoonlijke link: eigen kop, geen menu.
   "evaluatie",
+  // Mijn KWS, de omgeving voor spelers en ouders: eigen kop, werkt ook als app.
+  "mijn-kws",
 ];
 
 export function SiteOmlijsting({ children }: { children: React.ReactNode }) {

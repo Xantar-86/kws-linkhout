@@ -133,6 +133,21 @@ const nextConfig: NextConfig = {
         source: '/voetbalkamp',
         headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
       },
+      // Mijn KWS: achter een aanmelding, met gegevens van minderjarigen.
+      {
+        source: '/mijn-kws/:pad*',
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+          { key: 'Cache-Control', value: 'private, no-store' },
+        ],
+      },
+      {
+        source: '/mijn-kws',
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+          { key: 'Cache-Control', value: 'private, no-store' },
+        ],
+      },
     ];
   },
 };

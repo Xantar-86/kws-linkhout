@@ -1,0 +1,248 @@
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft, ArrowUpRight, Camera, CheckCircle2, ClipboardCheck, Dumbbell } from "lucide-react";
+import { mijnSpeler, vereisAccount } from "@/lib/mijn-kws/toegang";
+import { isNieuw, overzicht } from "@/lib/mijn-kws/gegevens";
+import { krachtGekoppeld } from "@/lib/mijn-kws/kracht";
+import { stabiliteitAdres } from "@/lib/mijn-kws/tegels";
+import { aanwezigheid, periodes, positieVan, recenteActiviteiten, rugnummerVan, siteFoto, stafVanPloeg } from "@/lib/jeugd/gegevens";
+import { instellingen, profielVan } from "@/lib/jeugd/evaluatie";
+import { Verslag } from "@/components/jeugd/Verslag";
+import { Evolutie, Vergelijking, domeinScores } from "@/components/jeugd/Grafieken";
+import { Balk, Portret } from "@/app/spelers/Onderdelen";
+import { Blok, Ring, datum, datumKort } from "../../Onderdelen";
+import { alKlaar } from "@/lib/beelden";
+
+const STATUS: Record<string, { tekst: string; kleur: string }> = {
+  komt: { tekst: "Aanwezig", kleur: "bg-emerald-50 text-emerald-800" },
+  komt_niet: { tekst: "Afgemeld", kleur: "bg-primary-50 text-primary-800" },
+  geen_antwoord: { tekst: "Geen antwoord", kleur: "bg-zand-100 text-inkt-700" },
+};
+const SOORT: Record<string, string> = { training: "Training", wedstrijd: "Wedstrijd", activiteit: "Activiteit" };
+
+// Spond-beheerrollen zeggen ouders en spelers niets; enkel de rol op het veld tonen.
+const BEHEERROLLEN = /^(administrator|admin|groepsmanager|group manager)$/i;
+const rollenVoorOuders = (rollen: string[]) => rollen.filter((r) => !BEHEERROLLEN.test(r.trim()));
+
+export default async function SpelerProfiel({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const ik = await vereisAccount();
+  const m = await mijnSpeler(ik, id);
+  if (!m) notFound();
+  const s = m.speler;
+  const lijst = periodes();
+  const [o, perPeriode, recent, staf] = await Promise.all([
+    overzicht(m),
+    Promise.all(lijst.map((p) => aanwezigheid(p.van, p.tot, [s.id]).then((x) => x.get(s.id)))),
+    recenteActiviteiten(s.id, 10),
+    Promise.all(m.ploegen.map((p) => stafVanPloeg(p.id))).then((l) => l.flat()),
+  ]);
+  const naam = `${s.voornaam} ${s.achternaam}`;
+  const foto = siteFoto(s);
+  const nr = rugnummerVan(s);
+  const pos = positieVan(s);
+  const jij = m.rol === "speler";
+  // Het clubaccount zelf (KWS Linkhout, KWS Sync) is geen trainer.
+  const trainers = [...new Map(staf.filter((x) => !/^kws\b/i.test(x.naam.trim())).map((x) => [x.naam, x])).values()];
+  const punten = [...o.verslagen].reverse().map((v) => ({ ronde: v.ronde.naam, trainer: domeinScores(v.trainer.antwoorden), speler: {} }));
+
+  return (
+    <div className="grid grid-cols-1 gap-6">
+      <Link href="/mijn-kws" className="flex w-fit items-center gap-1.5 text-sm font-medium text-inkt-600 hover:text-primary-700">
+        <ArrowLeft className="h-4 w-4" /> Mijn KWS
+      </Link>
+
+      <section className="relative isolate overflow-hidden rounded-3xl bg-inkt-900 p-6 text-white shadow-opgetild sm:p-8">
+        <div aria-hidden className="absolute inset-y-0 right-[-5rem] -z-10 w-56 skew-x-[-24deg] bg-primary-700 sm:right-10" />
+        <div aria-hidden className="absolute inset-y-0 right-[-10rem] -z-10 w-14 skew-x-[-24deg] bg-primary-700 sm:right-[-1rem]" />
+        <div className="flex flex-wrap items-center gap-5">
+          {foto ? (
+            <Image src={foto.groot} unoptimized={alKlaar(foto.groot)} alt="" width={120} height={120} className="h-28 w-28 rounded-2xl bg-inkt-800 object-cover ring-2 ring-white/15" />
+          ) : (
+            <span className="rounded-2xl ring-2 ring-white/15">
+              <Portret foto={null} naam={naam} grootte={112} />
+            </span>
+          )}
+          <div className="grid min-w-0 gap-1.5">
+            <h1 className="font-display text-3xl font-bold uppercase leading-none break-words sm:text-4xl">{naam}</h1>
+            <p className="text-white/70">
+              {m.ploegen.map((p) => p.kort).join(", ")}
+              {nr !== undefined && <> · nr. {nr}</>}
+              {pos && <> · {pos}</>}
+            </p>
+          </div>
+        </div>
+        <div className="mt-6 grid max-w-md grid-cols-2 gap-4">
+          <Ring procent={o.training} label="trainingen dit seizoen" licht />
+          <Ring procent={o.wedstrijd} label="wedstrijden dit seizoen" licht />
+        </div>
+      </section>
+
+      {o.open.length > 0 && (
+        <div className="grid gap-3">
+          {o.open.map((x) => (
+            <Link
+              key={x.ronde.id}
+              href={x.href}
+              className={`flex items-center gap-4 rounded-2xl p-5 shadow-blad transition hover:-translate-y-0.5 ${x.ingediend ? "border border-emerald-200 bg-emerald-50" : "bg-primary-700 text-white"}`}
+            >
+              {x.ingediend ? <CheckCircle2 className="h-8 w-8 shrink-0 text-emerald-700" /> : <ClipboardCheck className="h-8 w-8 shrink-0" />}
+              <span className="grid gap-0.5">
+                <span className="font-display text-lg font-bold uppercase">{x.ronde.naam}</span>
+                <span className={x.ingediend ? "text-sm text-emerald-900" : "text-sm text-white/85"}>
+                  {x.ingediend
+                    ? "Ingevuld, bedankt! Je kunt je antwoorden nog bekijken of aanpassen zolang de evaluatie open staat."
+                    : jij
+                      ? `Vul je evaluatie in, uiterlijk op ${datum(x.ronde.open_tot)}.`
+                      : `Vul de vragen voor de ouders in, uiterlijk op ${datum(x.ronde.open_tot)}.`}
+                </span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
+          <Blok titel="Aanwezigheid" rechts={<span className="text-xs text-inkt-600">volgens Spond</span>}>
+            <div className="grid gap-5 sm:grid-cols-3">
+              {lijst.map((p, i) => (
+                <div key={p.sleutel} className="grid content-start gap-3">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-inkt-600">{p.naam}</h3>
+                  <Balk label="Trainingen" telling={perPeriode[i]?.training} />
+                  <Balk label="Wedstrijden" telling={perPeriode[i]?.wedstrijd} />
+                </div>
+              ))}
+            </div>
+          </Blok>
+
+          <Blok titel="Laatste activiteiten">
+            {recent.length === 0 ? (
+              <p className="text-sm text-inkt-600">Nog geen activiteiten.</p>
+            ) : (
+              <ul className="grid grid-cols-1 divide-y divide-zand-100">
+                {recent.map((a) => (
+                  <li key={a.id} className="flex items-center gap-3 py-2.5 text-sm">
+                    <span className="w-14 shrink-0 tabular-nums text-inkt-600">{datumKort(a.start)}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {SOORT[a.soort]}
+                      {a.soort === "wedstrijd" && a.tegenstander ? <span className="text-inkt-600"> tegen {a.tegenstander}</span> : null}
+                    </span>
+                    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS[a.status].kleur}`}>{STATUS[a.status].tekst}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Blok>
+        </div>
+
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
+          <Blok titel="Toestemming foto's">
+            {o.toestemming ? (
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                <p className="text-sm text-inkt-700">
+                  Ingevuld{o.toestemming.ondertekend_door.length ? ` door ${o.toestemming.ondertekend_door.join(" en ")}` : ""} voor seizoen{" "}
+                  {o.toestemming.seizoen}. Iets wijzigen of intrekken? Vul het formulier opnieuw in of mail naar info@kwslinkhout.be.
+                </p>
+              </div>
+            ) : (
+              <div className="flex items-start gap-3">
+                <Camera className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                <p className="text-sm text-inkt-700">
+                  Nog niet ingevuld. Zonder toestemming gebruikt de club geen foto&apos;s of filmpjes van {s.voornaam}.
+                </p>
+              </div>
+            )}
+            <Link
+              href={o.toestemmingLink}
+              className="w-fit rounded-xl bg-inkt-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-primary-700"
+            >
+              {o.toestemming ? "Opnieuw invullen" : "Formulier invullen"}
+            </Link>
+          </Blok>
+
+          {krachtGekoppeld() && (
+            <Blok titel="Stabiliteitstraining">
+              <div className="flex items-start gap-3">
+                <Dumbbell className="mt-0.5 h-5 w-5 shrink-0 text-primary-700" />
+                <p className="text-sm text-inkt-700">
+                  {jij
+                    ? "Het schema van je trainer: oefeningen afvinken en je voortgang volgen. Je bent er meteen aangemeld."
+                    : `Het schema van de trainer voor ${s.voornaam}: oefeningen afvinken en de voortgang volgen. ${s.voornaam} is er meteen aangemeld.`}
+                </p>
+              </div>
+              <a
+                href={stabiliteitAdres(m)}
+                target="_blank"
+                rel="noopener"
+                className="flex w-fit items-center gap-1.5 rounded-xl bg-inkt-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-primary-700"
+              >
+                Open het schema <ArrowUpRight className="h-4 w-4" />
+              </a>
+            </Blok>
+          )}
+
+          {trainers.length > 0 && (
+            <Blok titel={jij ? "Je trainers" : "De trainers"}>
+              <ul className="grid gap-2 text-sm">
+                {trainers.map((t) => (
+                  <li key={t.naam} className="flex items-center gap-3">
+                    <Portret foto={null} naam={t.naam} grootte={36} />
+                    <span className="grid leading-tight">
+                      <span className="font-medium">{t.naam}</span>
+                      {rollenVoorOuders(t.rollen).length > 0 && (
+                        <span className="text-xs text-inkt-600">{rollenVoorOuders(t.rollen).join(", ")}</span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Blok>
+          )}
+        </div>
+      </div>
+
+      <Blok titel="Verslagen van de trainer">
+        {o.verslagen.length === 0 ? (
+          <p className="text-sm text-inkt-700">
+            Nog geen verslag. Na een evaluatie bespreekt de trainer de resultaten; daarna verschijnt het verslag hier.
+          </p>
+        ) : (
+          <div className="grid gap-5">
+            {punten.length >= 2 && (
+              <div className="grid gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-inkt-600">Evolutie per onderdeel</h3>
+                <Evolutie punten={punten} />
+              </div>
+            )}
+            {o.verslagen.map((v, i) => {
+              const inst = instellingen(v.ronde);
+              return (
+                <details key={v.ronde.id} open={i === 0} className="group rounded-2xl border border-zand-200">
+                  <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-4 py-3">
+                    <span className="font-display text-lg font-bold uppercase">{v.ronde.naam}</span>
+                    {isNieuw(v) && <span className="rounded-full bg-primary-700 px-2.5 py-0.5 text-xs font-bold text-white">Nieuw</span>}
+                    {v.trainer.besproken_op && <span className="text-xs text-inkt-600">besproken op {datum(v.trainer.besproken_op)}</span>}
+                  </summary>
+                  <div className="grid gap-5 border-t border-zand-200 p-4">
+                    <p className="text-sm text-inkt-600">Scores van 1 (moet nog veel groeien) tot 5 (uitstekend), voor de leeftijd van {s.voornaam}.</p>
+                    {v.eigen && jij ? (
+                      <>
+                        <Vergelijking trainer={v.trainer.antwoorden} speler={v.eigen.antwoorden} inst={inst} />
+                        <Verslag rol="trainer" profiel={profielVan(v.trainer, v.ronde)} inst={inst} a={v.trainer.antwoorden} zonderScores />
+                      </>
+                    ) : (
+                      <Verslag rol="trainer" profiel={profielVan(v.trainer, v.ronde)} inst={inst} a={v.trainer.antwoorden} />
+                    )}
+                  </div>
+                </details>
+              );
+            })}
+          </div>
+        )}
+      </Blok>
+    </div>
+  );
+}

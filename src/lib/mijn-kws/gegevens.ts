@@ -1,0 +1,54 @@
+import { aanwezigheid, periodes, procent, type Aanwezigheid } from "@/lib/jeugd/gegevens";
+import { evaluatiesVanSpeler, isOpen, type Evaluatie, type Ronde } from "@/lib/jeugd/evaluatie";
+import { linkToken, toestemmingenVanSpeler, type Toestemming } from "@/lib/jeugd/toestemming";
+import type { MijnSpeler } from "./toegang";
+
+/**
+ * Wat Mijn KWS van een speler toont. Bewust beperkt: enkel aanwezigheden, de
+ * verslagen die de trainer vrijgaf en de toestemming voor beeldmateriaal.
+ * Notities, aandachtspunten, medische info en het vertrouwelijke vak voor de
+ * coördinator komen hier nooit.
+ */
+
+export type Verslag = { ronde: Ronde; trainer: Evaluatie; eigen?: Evaluatie };
+export type OpenEvaluatie = { ronde: Ronde; href: string; ingediend: boolean };
+
+export type Overzicht = {
+  seizoen: Aanwezigheid | undefined;
+  training: number | null;
+  wedstrijd: number | null;
+  verslagen: Verslag[];
+  open: OpenEvaluatie[];
+  toestemming: Toestemming | null;
+  toestemmingLink: string;
+};
+
+/** Een verslag telt als nieuw als de trainer het de voorbije 30 dagen vrijgaf. */
+export function isNieuw(v: Verslag): boolean {
+  return Boolean(v.trainer.vrijgegeven && Date.now() - new Date(v.trainer.vrijgegeven).getTime() < 30 * 864e5);
+}
+
+export async function overzicht(m: MijnSpeler): Promise<Overzicht> {
+  const seizoen = periodes()[0];
+  const [aanw, evals, toestemmingen] = await Promise.all([
+    aanwezigheid(seizoen.van, seizoen.tot, [m.speler.id]).then((x) => x.get(m.speler.id)),
+    evaluatiesVanSpeler(m.speler.id),
+    toestemmingenVanSpeler(m.speler.id),
+  ]);
+  const verslagen: Verslag[] = [];
+  const open: OpenEvaluatie[] = [];
+  for (const x of evals) {
+    if (x.trainer?.ingediend && x.trainer.vrijgegeven) verslagen.push({ ronde: x.ronde, trainer: x.trainer, eigen: x.speler?.ingediend ? x.speler : undefined });
+    const mijn = m.rol === "speler" ? x.speler : x.ouders;
+    if (mijn?.token && isOpen(x.ronde)) open.push({ ronde: x.ronde, href: `/evaluatie/${mijn.token}`, ingediend: Boolean(mijn.ingediend) });
+  }
+  return {
+    seizoen: aanw,
+    training: procent(aanw?.training),
+    wedstrijd: procent(aanw?.wedstrijd),
+    verslagen: verslagen.reverse(),
+    open,
+    toestemming: toestemmingen[0] ?? null,
+    toestemmingLink: `/toestemming?voor=${linkToken(m.speler.id)}`,
+  };
+}
