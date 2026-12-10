@@ -26,7 +26,7 @@ self.addEventListener("push", (e) => {
     m = {};
   }
   const pad = typeof m.pad === "string" && m.pad.startsWith("/mijn-kws") ? m.pad : "/mijn-kws";
-  e.waitUntil(
+  const klaar = [
     self.registration.showNotification(m.titel || "Mijn KWS", {
       body: m.tekst || "",
       icon: "/app/icoon-192.png",
@@ -34,7 +34,12 @@ self.addEventListener("push", (e) => {
       tag: m.tag || undefined,
       data: { pad },
     }),
-  );
+    // Een open Mijn KWS werkt het belletje meteen bij.
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((vensters) => vensters.forEach((v) => v.postMessage({ type: "melding" }))),
+  ];
+  // Het rode cijfer op het app-icoon, waar het toestel dat kent.
+  if (typeof m.aantal === "number" && self.navigator.setAppBadge) klaar.push(self.navigator.setAppBadge(m.aantal).catch(() => {}));
+  e.waitUntil(Promise.all(klaar));
 });
 
 self.addEventListener("notificationclick", (e) => {

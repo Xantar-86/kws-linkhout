@@ -116,12 +116,13 @@ export async function meldOverSpeler(spelerId: string, sleutel: string, maak: (v
         )
         .select("id");
       if (!nieuw?.length || !push) continue;
+      const aantal = await aantalOngelezen(account);
       const { data: toestellen } = await db().from("profiel_push").select("id, endpoint, p256dh, auth, mislukt").eq("account_id", account);
       for (const t of toestellen ?? []) {
         try {
           await webpush.sendNotification(
             { endpoint: t.endpoint as string, keys: { p256dh: t.p256dh as string, auth: t.auth as string } },
-            JSON.stringify({ titel: m.titel, tekst: m.tekst, pad: m.pad, tag: sleutel }),
+            JSON.stringify({ titel: m.titel, tekst: m.tekst, pad: m.pad, tag: sleutel, aantal }),
             { TTL: 3 * 86400, urgency: "normal" },
           );
           await db().from("profiel_push").update({ laatst_ok: new Date().toISOString(), mislukt: 0 }).eq("id", t.id);
