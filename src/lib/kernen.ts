@@ -258,7 +258,7 @@ export const KERNEN: Record<string, Kernspeler[]> = {
   U11: [
     { naam: "Cas Rogiers" },
     { naam: "Castor Ulenaers" },
-    { naam: "Elliot Michiels" },
+    { naam: "Elliott Michiels" },
     { naam: "Emiel Cypers" },
     { naam: "Emiel Neyens" },
     { naam: "Ibe Thoelen" },
@@ -324,7 +324,7 @@ export const KERNEN: Record<string, Kernspeler[]> = {
     { naam: "Noah Stockmans" },
     { naam: "Oscar Cleeren" },
     { naam: "Stan Clemens" },
-    { naam: "Victor Darville" },
+    { naam: "Vicor Darville" },
     { naam: "Vik Tielens" },
   ],
 };

@@ -164,10 +164,10 @@ export const spelers: Speler[] = [
     "groot": "/images/spelers/elliot-avoux-0aa4f5f2.webp"
   },
   {
-    "naam": "Elliot Michiels",
+    "naam": "Elliott Michiels",
     "ploeg": "U11",
-    "klein": "/images/spelers/elliot-michiels-fbe6f9d2-klein.webp",
-    "groot": "/images/spelers/elliot-michiels-fbe6f9d2.webp"
+    "klein": "/images/spelers/elliott-michiels-fbe6f9d2-klein.webp",
+    "groot": "/images/spelers/elliott-michiels-fbe6f9d2.webp"
   },
   {
     "naam": "Emiel Cypers",
@@ -782,10 +782,10 @@ export const spelers: Speler[] = [
     "groot": "/images/spelers/vic-janssen-6bfcaf47.webp"
   },
   {
-    "naam": "Victor Darville",
+    "naam": "Vicor Darville",
     "ploeg": "U9",
-    "klein": "/images/spelers/victor-darville-0bf03456-klein.webp",
-    "groot": "/images/spelers/victor-darville-0bf03456.webp"
+    "klein": "/images/spelers/vicor-darville-0bf03456-klein.webp",
+    "groot": "/images/spelers/vicor-darville-0bf03456.webp"
   },
   {
     "naam": "Vik Tielens",
