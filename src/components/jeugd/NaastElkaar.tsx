@@ -68,12 +68,12 @@ function Rij({ titel, trainer, speler }: { titel: string; trainer: ReactNode; sp
   );
 }
 
-function Posities({ a }: { a?: Antwoorden }) {
+function Posities({ a, u }: { a?: Antwoorden; u?: number }) {
   if (!a?.posities?.length) return <Leeg />;
   return (
     <div className="grid grid-cols-[auto_1fr] items-center gap-3">
-      <Veld gekozen={a.posities} klein />
-      <span className={`${ANTWOORD} text-sm`}>{positieNamen(a.posities)}</span>
+      <Veld gekozen={a.posities} klein u={u} />
+      <span className={`${ANTWOORD} text-sm`}>{positieNamen(a.posities, u)}</span>
     </div>
   );
 }
@@ -219,7 +219,7 @@ export function NaastElkaar({
           </ul>
         </section>
       )}
-      {Boolean(ta?.posities?.length || sa?.posities?.length) && <Rij titel="Posities" trainer={<Posities a={ta} />} speler={<Posities a={sa} />} />}
+      {Boolean(ta?.posities?.length || sa?.posities?.length) && <Rij titel="Posities" trainer={<Posities a={ta} u={trainer?.profiel.u} />} speler={<Posities a={sa} u={speler?.profiel.u} />} />}
       <Taken trainer={ta} speler={sa} />
       {Boolean(ta?.teksten?.p1 || sa?.teksten?.s13) && (
         <Rij

@@ -263,6 +263,81 @@ export function Afhandelen({ actie, id, af }: { actie: Actie; id: string; af: bo
 }
 
 /**
+ * Antwoorden op een vertrouwelijke opmerking: per mail vanuit KWS Linkhout,
+ * ondertekend met de naam van wie antwoordt.
+ */
+export function Beantwoorden({
+  actie,
+  id,
+  ontvangers,
+  naam,
+  functie,
+  eerder,
+}: {
+  actie: Actie;
+  id: string;
+  ontvangers: { adres: string; naam: string; kreegLink: boolean }[];
+  naam: string;
+  functie: string;
+  eerder: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [tekst, setTekst] = useState("");
+  const [staat, verstuur, bezig] = useActionState<Staat, FormData>(async (vorige, form) => {
+    const uit = await actie(vorige, form);
+    if (uit?.ok) {
+      setTekst("");
+      setOpen(false);
+    }
+    return uit;
+  }, null);
+  if (!ontvangers.length) return <p className="text-sm text-inkt-600">Geen mailadres van de ouders bekend: voeg er een toe op de fiche om te antwoorden.</p>;
+  const standaard = ontvangers.some((o) => o.kreegLink) ? ontvangers.filter((o) => o.kreegLink) : ontvangers.slice(0, 1);
+  if (!open)
+    return (
+      <div className="grid gap-1">
+        <button type="button" onClick={() => setOpen(true)} className={knopLicht + " w-fit"}>
+          {eerder ? "Nog eens antwoorden" : "Antwoorden per mail"}
+        </button>
+        {staat?.ok && <span className="text-xs text-emerald-800">{staat.ok}</span>}
+      </div>
+    );
+  return (
+    <form action={verstuur} className="grid gap-3 rounded-xl border border-zand-200 bg-zand-50 p-3">
+      <input type="hidden" name="id" value={id} />
+      <fieldset className="grid gap-1.5">
+        <legend className="mb-1 text-sm font-medium text-inkt-900">Naar</legend>
+        {ontvangers.map((o) => (
+          <label key={o.adres} className="flex min-w-0 items-center gap-2 text-sm text-inkt-800">
+            <input type="checkbox" name="naar" value={o.adres} defaultChecked={standaard.includes(o)} className="h-4 w-4 accent-primary-700" />
+            <span className="min-w-0 break-all">
+              {o.adres} <span className="text-inkt-600">({o.naam}{o.kreegLink ? ", kreeg de evaluatie" : ""})</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <label className="grid gap-1">
+        <span className="text-sm font-medium text-inkt-900">Je antwoord</span>
+        <textarea name="tekst" rows={6} maxLength={4000} required value={tekst} onChange={(e) => setTekst(e.target.value)} className={veld} />
+      </label>
+      <p className="text-xs leading-relaxed text-inkt-600">
+        De mail vertrekt vanuit KWS Linkhout en eindigt met &quot;Vriendelijke groeten, {naam}, {functie}&quot;. De opmerking van de ouders staat eronder. Antwoorden
+        de ouders, dan komt dat bij jou terecht. Daarna staat de opmerking op afgehandeld.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button disabled={bezig || tekst.trim().length < 2} className={knop}>
+          {bezig ? "Versturen..." : "Verstuur"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className={knopLicht}>
+          Annuleren
+        </button>
+      </div>
+      {staat?.fout && <p className="rounded-lg bg-primary-50 px-3 py-2 text-sm text-primary-800">{staat.fout}</p>}
+    </form>
+  );
+}
+
+/**
  * De trainer maakt een gesprek verplicht voor een speler, of laat de ouders
  * weer zelf kiezen.
  */

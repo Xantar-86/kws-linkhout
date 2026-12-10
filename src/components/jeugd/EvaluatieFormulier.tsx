@@ -177,6 +177,7 @@ export function EvaluatieFormulier(props: FormulierProps) {
           <div className="flex flex-wrap items-start gap-4">
             <Veld
               gekozen={p}
+              u={profiel.u}
               onKies={
                 alleenLezen
                   ? undefined
@@ -184,18 +185,18 @@ export function EvaluatieFormulier(props: FormulierProps) {
                       zet((x) => {
                         const nu = x.posities ?? [];
                         const nieuw = nu.includes(nr) ? nu.filter((n) => n !== nr) : [...nu, nr].slice(0, 4);
-                        const lijn = x.taken?.lijn ?? lijnVanNummer(nieuw[0]);
+                        const lijn = x.taken?.lijn ?? lijnVanNummer(nieuw[0], profiel.u);
                         return { ...x, posities: nieuw, taken: lijn ? { lijn, scores: x.taken?.scores ?? {} } : x.taken };
                       })
               }
             />
-            <p className="min-w-40 flex-1 text-sm text-inkt-700">{p.length ? positieNamen(p) : "Nog niets gekozen."}</p>
+            <p className="min-w-40 flex-1 text-sm text-inkt-700">{p.length ? positieNamen(p, profiel.u) : "Nog niets gekozen."}</p>
           </div>
         </div>
       );
     }
     if (v.soort === "taken") {
-      const lijn = keeper ? "keeper" : (a.taken?.lijn ?? lijnVanNummer(a.posities?.[0]));
+      const lijn = keeper ? "keeper" : (a.taken?.lijn ?? lijnVanNummer(a.posities?.[0], profiel.u));
       const L = lijn ? LIJNEN[lijn] : undefined;
       const zetTaak = (k: string, w: number) =>
         zet((x) => ({ ...x, taken: { lijn: lijn!, scores: { ...(x.taken?.scores ?? {}), [k]: w } } }));

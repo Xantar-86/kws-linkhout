@@ -28,6 +28,7 @@ import { leestVertrouwelijk, meld, vertrouwelijkeTekst } from "@/lib/jeugd/vertr
 import { verstuurPloeg } from "@/lib/jeugd/clubmail-versturen";
 import { magMailen } from "@/lib/jeugd/toegang";
 import { datumLang } from "./Onderdelen";
+import { ontvangers, verstuurAntwoord } from "@/lib/jeugd/antwoord";
 
 const DATUM = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -343,6 +344,35 @@ export async function vertrouwelijkAfhandelen(_vorige: Staat, form: FormData): P
   if (error) return { fout: `Bewaren mislukt: ${error.message}` };
   revalidatePath("/spelers", "layout");
   return { ok: af ? "Afgehandeld." : "Staat weer open." };
+}
+
+/**
+ * Antwoord van de coördinator op een vertrouwelijke opmerking, per mail
+ * vanuit KWS Linkhout. Daarna staat de opmerking op afgehandeld.
+ */
+export async function vertrouwelijkBeantwoorden(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisGebruiker();
+  if (!leestVertrouwelijk(ik)) return { fout: "Enkel voor coördinator en bestuur." };
+  const e = await evaluatie(String(form.get("id") ?? ""));
+  if (!e || e.rol !== "ouders" || !e.ingediend || (e.ploeg_id ? !magPloeg(ik, e.ploeg_id) : ik.rol !== "bestuur")) return { fout: "Geen toegang." };
+  const opmerking = vertrouwelijkeTekst(e.antwoorden);
+  if (!opmerking) return { fout: "Er staat geen opmerking meer in deze evaluatie." };
+  const tekst = String(form.get("tekst") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 4000);
+  if (tekst.length < 2) return { fout: "Schrijf eerst je antwoord." };
+  // Enkel naar adressen die bij deze speler horen.
+  const gekozen = new Set(form.getAll("naar").map((x) => String(x).toLowerCase()));
+  const naar = (await ontvangers(e)).filter((o) => gekozen.has(o.adres));
+  if (!naar.length) return { fout: "Kies minstens één ontvanger." };
+  const r = await leesRonde(e.ronde_id);
+  const uit = await verstuurAntwoord({ ik, evaluatie: e, naar, tekst, opmerking, ronde: r?.naam ?? "evaluatie", basis: await basisUrl() });
+  if (!uit.ok) return { fout: uit.bericht };
+  await db()
+    .from("jeugd_evaluaties")
+    .update({ vertrouwelijk_afgehandeld: new Date().toISOString(), vertrouwelijk_afgehandeld_door: ik.naam })
+    .eq("id", e.id)
+    .is("vertrouwelijk_afgehandeld", null);
+  revalidatePath("/spelers", "layout");
+  return { ok: uit.bericht };
 }
 
 // ---------------------------------------------------------------------------

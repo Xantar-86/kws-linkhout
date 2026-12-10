@@ -373,6 +373,25 @@ export const VELD: { nr: number; naam: string; x: number; y: number; lijn: strin
   { nr: 9, naam: "Spits", x: 50, y: 15, lijn: "spits" },
 ];
 
+/** Tot en met U13 spelen ze 8 tegen 8: zonder 4, 6 en 8. */
+export const ACHT_TEGEN_ACHT_TOT = 13;
+
+export const VELD_8: typeof VELD = [
+  { nr: 1, naam: "Keeper", x: 50, y: 92, lijn: "keeper" },
+  { nr: 2, naam: "Rechtsachter", x: 82, y: 72, lijn: "flank" },
+  { nr: 3, naam: "Centrale verdediger", x: 50, y: 76, lijn: "centraal" },
+  { nr: 5, naam: "Linksachter", x: 18, y: 72, lijn: "flank" },
+  { nr: 10, naam: "Middenvelder", x: 50, y: 40, lijn: "midden" },
+  { nr: 7, naam: "Rechtsbuiten", x: 83, y: 25, lijn: "buiten" },
+  { nr: 11, naam: "Linksbuiten", x: 17, y: 25, lijn: "buiten" },
+  { nr: 9, naam: "Spits", x: 50, y: 15, lijn: "spits" },
+];
+
+/** Het veld voor deze leeftijd. Zonder leeftijd: 11 tegen 11. */
+export function veldVoor(u?: number): typeof VELD {
+  return u !== undefined && u <= ACHT_TEGEN_ACHT_TOT ? VELD_8 : VELD;
+}
+
 export const LIJNEN: Record<string, { naam: string; balbezit: string[]; balverlies: string[] }> = {
   keeper: {
     naam: "Keeper",
@@ -484,8 +503,8 @@ export const TAAK_SCHAAL: Schaal = [
   { waarde: 3, label: "In orde" },
 ];
 
-export function lijnVanNummer(nr: number | undefined): string | undefined {
-  return VELD.find((v) => v.nr === nr)?.lijn;
+export function lijnVanNummer(nr: number | undefined, u?: number): string | undefined {
+  return (veldVoor(u).find((v) => v.nr === nr) ?? VELD.find((v) => v.nr === nr))?.lijn;
 }
 
 // ---------------------------------------------------------------------------

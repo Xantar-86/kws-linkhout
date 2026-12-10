@@ -108,10 +108,10 @@ export function Verslag({
             if (!a.posities?.length) return [];
             return [
               <li key={v.id} className="flex flex-wrap items-center gap-3 text-sm">
-                <Veld gekozen={a.posities} klein />
+                <Veld gekozen={a.posities} klein u={profiel.u} />
                 <span className="grid gap-1">
                   <span className={VRAAG}>{v.tekst}</span>
-                  <span className={ANTWOORD}>{positieNamen(a.posities)}</span>
+                  <span className={ANTWOORD}>{positieNamen(a.posities, profiel.u)}</span>
                 </span>
               </li>,
             ];

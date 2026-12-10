@@ -1,18 +1,26 @@
-import { VELD } from "@/lib/jeugd/vragen";
+import { VELD, VELD_8, veldVoor } from "@/lib/jeugd/vragen";
 
 /**
- * Een voetbalveld in 1-4-3-3 met de gebruikelijke rugnummers. Zonder
- * `onKies` is het enkel een tekening (voor verslag en fiche).
+ * Een voetbalveld met de gebruikelijke rugnummers: 1-4-3-3 vanaf U14, tot en
+ * met U13 8 tegen 8 (zonder 4, 6 en 8). Zonder `onKies` is het enkel een
+ * tekening (voor verslag en fiche). Staat er een oude keuze in die niet op
+ * het kleine veld past (4, 6 of 8), dan tekenen we het grote veld, zodat ze
+ * zichtbaar blijft en nog uitgevinkt kan worden.
  */
 export function Veld({
   gekozen,
   onKies,
   klein = false,
+  u,
 }: {
   gekozen: number[];
   onKies?: (nr: number) => void;
   klein?: boolean;
+  /** Leeftijd van de ploeg (U-nummer). */
+  u?: number;
 }) {
+  let posities = veldVoor(u);
+  if (posities === VELD_8 && gekozen.some((nr) => !VELD_8.some((p) => p.nr === nr))) posities = VELD;
   return (
     <svg
       viewBox="0 0 100 120"
@@ -33,7 +41,7 @@ export function Veld({
         <rect x="25" y="98" width="50" height="17" />
         <rect x="38" y="109" width="24" height="6" />
       </g>
-      {VELD.map((p) => {
+      {posities.map((p) => {
         const plaats = gekozen.indexOf(p.nr);
         const aan = plaats >= 0;
         const y = p.y * 1.2;
@@ -94,6 +102,7 @@ export function Veld({
   );
 }
 
-export function positieNamen(nrs: number[]): string {
-  return nrs.map((n) => VELD.find((v) => v.nr === n)?.naam ?? String(n)).join(", ");
+export function positieNamen(nrs: number[], u?: number): string {
+  const veld = veldVoor(u);
+  return nrs.map((n) => (veld.find((v) => v.nr === n) ?? VELD.find((v) => v.nr === n))?.naam ?? String(n)).join(", ");
 }

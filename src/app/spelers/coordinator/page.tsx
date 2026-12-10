@@ -5,8 +5,9 @@ import { vereisGebruiker } from "@/lib/jeugd/toegang";
 import { aandachtVoorSpelers, aanwezigheid, periodes, siteFoto, zichtbarePloegen, type Speler } from "@/lib/jeugd/gegevens";
 import { evaluatiesVanRonde, gesprekVoor, isOpen, rondes, status, type Evaluatie, type Ronde, type Status } from "@/lib/jeugd/evaluatie";
 import { leestVertrouwelijk, opmerkingen, type Opmerking } from "@/lib/jeugd/vertrouwelijk";
-import { Afhandelen } from "@/components/jeugd/Formulieren";
-import { vertrouwelijkAfhandelen } from "../evaluatie-acties";
+import { Afhandelen, Beantwoorden } from "@/components/jeugd/Formulieren";
+import { vertrouwelijkAfhandelen, vertrouwelijkBeantwoorden } from "../evaluatie-acties";
+import { antwoordenVoor, functieVan, ontvangers, type Antwoord, type Ontvanger } from "@/lib/jeugd/antwoord";
 import { Kaart, Portret, Procent, datumKort, tijdstip } from "../Onderdelen";
 import { GesprekkenSectie } from "../Gesprekken";
 import { gevraagdeGesprekken, laatsteRondes } from "@/lib/jeugd/gesprekken";
@@ -81,9 +82,35 @@ function Tegel({ getal, label, nadruk, href }: { getal: number | string; label: 
   );
 }
 
-function OpmerkingKaart({ o, naam, foto, ploeg, ronde }: { o: Opmerking; naam: string; foto: { klein: string } | null; ploeg: string; ronde: string }) {
+function OpmerkingKaart({
+  o,
+  naam,
+  foto,
+  ploeg,
+  ronde,
+  naar,
+  antwoorden,
+  ik,
+}: {
+  o: Opmerking;
+  naam: string;
+  foto: { klein: string } | null;
+  ploeg: string;
+  ronde: string;
+  naar: Ontvanger[];
+  antwoorden: Antwoord[];
+  ik: { naam: string; functie: string };
+}) {
+  // Per verzending één regel, ook als ze naar twee adressen ging.
+  const verzonden = new Map<string, { door: string | null; op: string; naar: string[] }>();
+  for (const a of antwoorden) {
+    const k = `${a.door}|${a.aangemaakt.slice(0, 16)}`;
+    const x = verzonden.get(k) ?? { door: a.door, op: a.aangemaakt, naar: [] };
+    x.naar.push(a.adres);
+    verzonden.set(k, x);
+  }
   return (
-    <li className={`grid gap-3 rounded-xl border p-4 ${o.afgehandeld ? "border-zand-200 bg-zand-50" : "border-primary-600 bg-white"}`}>
+    <li className={`grid content-start gap-3 rounded-xl border p-4 ${o.afgehandeld ? "border-zand-200 bg-zand-50" : "border-primary-600 bg-white"}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link href={`/spelers/speler/${o.speler_id}`} className="flex items-center gap-3 hover:text-primary-700">
           <Portret foto={foto} naam={naam} grootte={40} />
@@ -100,6 +127,19 @@ function OpmerkingKaart({ o, naam, foto, ploeg, ronde }: { o: Opmerking; naam: s
         </span>
       </div>
       <p className="whitespace-pre-wrap border-l-4 border-primary-600 pl-3 text-[15px] leading-relaxed text-inkt-900">{o.tekst}</p>
+      {verzonden.size > 0 && (
+        <ul className="grid gap-1">
+          {[...verzonden.values()].map((v) => (
+            <li key={v.op} className="flex flex-wrap items-center gap-x-2 text-sm text-emerald-900">
+              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold">Beantwoord</span>
+              <span>
+                {v.door ? `door ${v.door} ` : ""}op {datumKort(v.op)} naar <span className="break-all">{v.naar.join(", ")}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Beantwoorden actie={vertrouwelijkBeantwoorden} id={o.id} ontvangers={naar} naam={ik.naam} functie={ik.functie} eerder={verzonden.size > 0} />
       <div className="flex flex-wrap items-center gap-3">
         {o.afgehandeld && (
           <span className="text-sm text-inkt-700">
@@ -166,6 +206,9 @@ export default async function Coordinator() {
   const openPerSpeler = new Set(open.map((o) => o.speler_id));
   const lopend = verstuurd.filter((r) => isOpen(r) && r.ploegen.some((p) => ploegIds.includes(p))).length;
   const gevraagd = await gevraagdeGesprekken(await laatsteRondes(ploegen));
+  const [antwoorden, ...naarLijsten] = await Promise.all([antwoordenVoor(lijst.map((o) => o.id)), ...lijst.map((o) => ontvangers(o))]);
+  const naarPer = new Map(lijst.map((o, i) => [o.id, naarLijsten[i]]));
+  const ondertekening = { naam: ik.naam, functie: functieVan(ik) };
   const gesprekken = gevraagd.length;
   const gesprekOpen = gevraagd.filter((g) => !g.besproken);
 
@@ -180,6 +223,9 @@ export default async function Coordinator() {
         foto={s ? siteFoto(s) : null}
         ploeg={(o.ploeg_id && kort.get(o.ploeg_id)) || "?"}
         ronde={rondeNaam.get(o.ronde_id) ?? "evaluatie"}
+        naar={naarPer.get(o.id) ?? []}
+        antwoorden={antwoorden.get(o.id) ?? []}
+        ik={ondertekening}
       />
     );
   };
@@ -205,8 +251,8 @@ export default async function Coordinator() {
         <div className="grid gap-1">
           <h2 className="font-display text-2xl font-bold uppercase">Vertrouwelijke opmerkingen</h2>
           <p className="max-w-3xl text-sm text-inkt-700">
-            Wat ouders invullen bij &quot;Vraag of opmerking enkel voor de jeugdcoördinator&quot;. De trainer ziet dit niet. Volg het op
-            en duid het daarna aan als afgehandeld. Past een ouder de tekst nog aan, dan staat de opmerking weer open.
+            Wat ouders invullen bij &quot;Vraag of opmerking enkel voor de jeugdcoördinator&quot;. De trainer ziet dit niet. Antwoord de ouders
+            per mail vanuit KWS Linkhout, of volg het anders op en duid het daarna aan als afgehandeld. Past een ouder de tekst nog aan, dan staat de opmerking weer open.
           </p>
         </div>
         {open.length ? (

@@ -36,6 +36,8 @@ export async function mailsVanRonde(rondeId: string): Promise<MailRij[]> {
     .select("speler_id, adres, status, aangemaakt, fout")
     .eq("ronde_id", rondeId)
     .not("adres", "like", "test:%")
+    // Antwoorden van de coördinator horen niet bij de evaluatiemails.
+    .not("links", "cs", "{antwoord}")
     .order("aangemaakt")
     .range(0, 9999);
   if (error) throw new Error(`Mails: ${error.message}`);
