@@ -45,6 +45,9 @@ export type Rubriek = { id: string; titel: string; ikTitel?: string; uitleg?: st
 /** Wie er geëvalueerd wordt: leeftijdsgroep, U van de ploeg, en keeper of niet. */
 export type Profiel = { groep: Groep; u: number; keeper: boolean };
 
+/** De vraag naar posities vanaf U8 (tot en met U13 op het veld voor 8 tegen 8). */
+export const POSITIES_VANAF = 8;
+
 /** Keepers krijgen hun eigen evaluatie vanaf U8. */
 export const KEEPER_VANAF = 8;
 
@@ -181,7 +184,8 @@ export const TRAINER_EXTRA: Rubriek[] = [
         id: "pos",
         soort: "posities",
         tekst: "Waar komt de speler het best tot zijn recht?",
-        groepen: M,
+        groepen: A,
+        vanaf: POSITIES_VANAF,
         hint: "Tik de posities aan, de belangrijkste eerst.",
         voor: "veld",
       },
@@ -213,7 +217,7 @@ export const SPELER_EXTRA: Rubriek[] = [
     id: "mijnposities",
     titel: "Mijn posities",
     vragen: [
-      { id: "pos", soort: "posities", tekst: "Op welke posities speel ik het liefst?", groepen: M, hint: "Tik aan, je liefste positie eerst.", voor: "veld" },
+      { id: "pos", soort: "posities", tekst: "Op welke posities speel ik het liefst?", groepen: A, vanaf: POSITIES_VANAF, hint: "Tik aan, je liefste positie eerst.", voor: "veld" },
       { id: "taken", soort: "taken", tekst: "Hoe doe ik het op mijn hoofdpositie?", groepen: O },
     ],
   },

@@ -321,8 +321,9 @@ export function Beantwoorden({
         <textarea name="tekst" rows={6} maxLength={4000} required value={tekst} onChange={(e) => setTekst(e.target.value)} className={veld} />
       </label>
       <p className="text-xs leading-relaxed text-inkt-600">
-        De mail vertrekt vanuit KWS Linkhout en eindigt met &quot;Vriendelijke groeten, {naam}, {functie}&quot;. De opmerking van de ouders staat eronder. Antwoorden
-        de ouders, dan komt dat bij jou terecht. Daarna staat de opmerking op afgehandeld.
+        De mail vertrekt vanuit KWS Linkhout en eindigt met &quot;Vriendelijke groeten, {naam}, {functie}&quot;. De opmerking van de ouders staat eronder, met een knop
+        &quot;Reageer&quot;: hun reactie komt dan hier bij het gesprek. Je antwoord is zichtbaar voor alle coördinatoren. Daarna staat de opmerking op
+        afgehandeld; een reactie van de ouders zet ze weer open.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <button disabled={bezig || tekst.trim().length < 2} className={knop}>
