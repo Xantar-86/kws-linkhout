@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bell, ChevronRight, Trash2 } from "lucide-react";
+import { Bell, Trash2 } from "lucide-react";
 import { vereisAccount } from "@/lib/mijn-kws/toegang";
 import { allesGelezen, meldingenVan, publiekeSleutel } from "@/lib/mijn-kws/push";
 import { Meldingen } from "../Meldingen";
@@ -44,9 +44,8 @@ export default async function MeldingenPagina() {
           <ul className="grid gap-2">
             {lijst.map((m) => (
               <li key={m.id} className="flex items-stretch gap-2">
-                <Link
-                  href={m.pad}
-                  className={`flex min-w-0 grow items-center gap-3 rounded-xl border px-4 py-3 transition hover:border-inkt-600 ${m.gelezen ? "border-zand-200 bg-white" : "border-primary-200 bg-primary-50"}`}
+                <div
+                  className={`flex min-w-0 grow items-center gap-3 rounded-xl border px-4 py-3 ${m.gelezen ? "border-zand-200 bg-white" : "border-primary-200 bg-primary-50"}`}
                 >
                   <span
                     className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${m.gelezen ? "bg-zand-100 text-inkt-600" : "bg-primary-600 text-white"}`}
@@ -59,10 +58,20 @@ export default async function MeldingenPagina() {
                       {!m.gelezen && <span className="ml-2 text-xs font-bold uppercase text-primary-700">Nieuw</span>}
                     </span>
                     <span className="text-sm text-inkt-700">{m.tekst}</span>
-                    <span className="text-xs text-inkt-600">{wanneer(m.aangemaakt)}</span>
+                    <span className="text-xs text-inkt-600">
+                      {wanneer(m.aangemaakt)}
+                      {/* Enkel een link als de melding ergens anders naartoe leidt (verslag, gesprek, evaluatie). */}
+                      {m.pad !== "/mijn-kws/meldingen" && (
+                        <>
+                          {" · "}
+                          <Link href={m.pad} className="font-semibold text-primary-700 hover:underline">
+                            Bekijken
+                          </Link>
+                        </>
+                      )}
+                    </span>
                   </span>
-                  <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-inkt-600" />
-                </Link>
+                </div>
                 <form action={meldingWissen} className="grid">
                   <input type="hidden" name="id" value={m.id} />
                   <button
