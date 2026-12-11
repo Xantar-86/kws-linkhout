@@ -4,7 +4,7 @@ import { kopieer } from "@/lib/kopieer";
 import { useActionState, useRef, useState } from "react";
 import { KANALEN, type Keuze } from "@/lib/toestemming/velden";
 import { aanspreeknaam, maakToestemmingMail } from "@/lib/toestemming/uitnodiging";
-import { keuzesBewaren, oplaadPlekken, scanRegistreren, toestemmingKoppelen } from "@/app/spelers/toestemming-acties";
+import { keuzesBewaren, oplaadPlekken, scanRegistreren, toestemmingKoppelen, toestemmingMailen } from "@/app/spelers/toestemming-acties";
 import { Melding, knop, knopLicht, veld } from "./Formulieren";
 
 type Staat = { fout?: string; ok?: string } | null;
@@ -206,17 +206,50 @@ async function opgemaakteMail(adres: string, m: { onderwerp: string; html: strin
   return opKlembord;
 }
 
+/**
+ * Verstuurt de opgemaakte mail rechtstreeks vanaf info@kwslinkhout.be, zonder
+ * eigen mailprogramma. Eerst bevestigen, want een verstuurde mail is weg.
+ */
+function MailVanClub({ spelerId, adres, naam, voornaam, k }: { spelerId: string; adres: string; naam: string; voornaam: string; k: string }) {
+  const [staat, actie, bezig] = useActionState(toestemmingMailen, null);
+  return (
+    <form
+      action={actie}
+      onSubmit={(e) => {
+        if (!window.confirm(`De toestemmingsmail voor ${voornaam} versturen vanaf info@kwslinkhout.be naar ${naam} (${adres})?`)) e.preventDefault();
+      }}
+      className="inline-flex flex-wrap items-center gap-1.5"
+    >
+      <input type="hidden" name="speler" value={spelerId} />
+      <input type="hidden" name="adres" value={adres} />
+      <button
+        type="submit"
+        disabled={bezig}
+        title={`Opgemaakte mail vanaf info@kwslinkhout.be naar ${adres}`}
+        className={`rounded-md bg-primary-700 font-medium text-white hover:bg-primary-800 disabled:opacity-60 ${k}`}
+      >
+        {bezig ? "Versturen..." : `Mail ${naam.split(" ")[0]} vanaf info@`}
+      </button>
+      {staat?.ok && <span className="text-xs text-emerald-800">{staat.ok}</span>}
+      {staat?.fout && <span className="text-xs text-primary-800">{staat.fout}</span>}
+    </form>
+  );
+}
+
 /** De persoonlijke link naar het online formulier, om door te sturen. */
 export function LinkDelen({
   link,
   voornaam,
   ouders,
   klein,
+  spelerId,
 }: {
   link: string;
   voornaam: string;
   ouders: { naam: string; gsm: string | null; email: string | null }[];
   klein?: boolean;
+  /** Met een speler erbij vertrekt de mail rechtstreeks vanaf info@kwslinkhout.be. */
+  spelerId?: string;
 }) {
   const [gekopieerd, setGekopieerd] = useState<boolean | null>(null);
   const [plakken, setPlakken] = useState(false);
@@ -243,7 +276,8 @@ export function LinkDelen({
                 WhatsApp {o.naam.split(" ")[0]}
               </a>
             )}
-            {o.email && (
+            {o.email && spelerId && <MailVanClub spelerId={spelerId} adres={o.email} naam={o.naam} voornaam={voornaam} k={k} />}
+            {o.email && !spelerId && (
               <button
                 type="button"
                 onClick={() => mail(o.email!, o.naam)}

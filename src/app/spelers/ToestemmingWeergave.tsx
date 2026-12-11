@@ -125,9 +125,15 @@ export function ToestemmingKaart({
         <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Link naar het online formulier sturen</summary>
         <div className="grid gap-2 border-t border-zand-200 p-3">
           <p className="text-xs text-inkt-600">
-            Persoonlijke link voor {s.voornaam}: naam en ploeg staan al ingevuld en het formulier komt vanzelf in dit dossier. Stuur hem enkel naar de ouders van {s.voornaam}.
+            Persoonlijke link voor {s.voornaam}: naam en ploeg staan al ingevuld en het formulier komt vanzelf in dit dossier. Stuur hem enkel naar de ouders van {s.voornaam}. Met de rode knop vertrekt de opgemaakte mail meteen vanaf info@kwslinkhout.be.
           </p>
-          <LinkDelen link={link} voornaam={s.voornaam} ouders={s.ouders} />
+          <LinkDelen
+            link={link}
+            voornaam={s.voornaam}
+            // Zonder ouder met een adres mag de link ook naar de speler zelf.
+            ouders={s.ouders.some((o) => o.email) || !s.email ? s.ouders : [...s.ouders, { naam: `${s.voornaam} (zelf)`, gsm: s.gsm, email: s.email }]}
+            spelerId={s.id}
+          />
         </div>
       </details>
 

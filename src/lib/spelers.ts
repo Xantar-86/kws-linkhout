@@ -140,6 +140,12 @@ export const spelers: Speler[] = [
     "groot": "/images/spelers/daan-moermans-f8e0fa54.webp"
   },
   {
+    "naam": "Daan Tombeur",
+    "ploeg": "U17A",
+    "klein": "/images/spelers/daan-tombeur-3043ffdd-klein.webp",
+    "groot": "/images/spelers/daan-tombeur-3043ffdd.webp"
+  },
+  {
     "naam": "Destiny Banken",
     "ploeg": "Dames P2",
     "klein": "/images/spelers/destiny-banken-c5450e47-klein.webp",
@@ -728,6 +734,12 @@ export const spelers: Speler[] = [
     "groot": "/images/spelers/simon-volders-fbfeb489.webp"
   },
   {
+    "naam": "Speler 16",
+    "ploeg": "U17B",
+    "klein": "/images/spelers/speler-16-868454ea-klein.webp",
+    "groot": "/images/spelers/speler-16-868454ea.webp"
+  },
+  {
     "naam": "Speler 33",
     "ploeg": "U17B",
     "klein": "/images/spelers/speler-33-60d41879-klein.webp",
@@ -822,6 +834,12 @@ export const spelers: Speler[] = [
     "ploeg": "U17B",
     "klein": "/images/spelers/warre-reynders-0fefe622-klein.webp",
     "groot": "/images/spelers/warre-reynders-0fefe622.webp"
+  },
+  {
+    "naam": "Wout Buekenberghs",
+    "ploeg": "U17B",
+    "klein": "/images/spelers/wout-buekenberghs-1c555e86-klein.webp",
+    "groot": "/images/spelers/wout-buekenberghs-1c555e86.webp"
   },
   {
     "naam": "Wout Forier",

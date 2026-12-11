@@ -318,8 +318,12 @@ function Kaart({ speler, onOpen }: { speler: Kernlid; onOpen?: () => void }) {
       {/* Naam onder de foto, met het rugnummer groot ervoor. Bij het aanwijzen
           dooft die weg zodat de aandacht bij de gegevens ligt. */}
       <div className="flex items-baseline gap-2 bg-primary-900 px-3 py-2 transition-opacity duration-300 group-hover:opacity-40">
-        {speler.nummer !== undefined && (
+        {speler.nummer !== undefined ? (
           <span className="text-2xl font-bold leading-none text-white">{speler.nummer}</span>
+        ) : (
+          // Zonder rugnummer zou de balk lager uitvallen dan bij de rest. Een
+          // onzichtbaar teken van dezelfde grootte houdt de hoogte gelijk.
+          <span aria-hidden className="-mr-2 text-2xl font-bold leading-none">{"​"}</span>
         )}
         <span className="min-w-0">
           <span className="block truncate text-[11px] uppercase leading-tight text-white/70">

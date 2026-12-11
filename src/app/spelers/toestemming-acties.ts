@@ -5,12 +5,16 @@ import { db } from "@/lib/supabase";
 import { magSpeler, vereisGebruiker } from "@/lib/jeugd/toegang";
 import { speler as leesSpeler } from "@/lib/jeugd/gegevens";
 import { seizoenNaam } from "@/lib/jeugd/spond";
+import { basisUrl } from "@/lib/jeugd/url";
+import { CLUB_ADRES, MAILS_PER_DAG } from "@/lib/jeugd/clubmail";
+import { aanspreeknaam, maakToestemmingMail } from "@/lib/toestemming/uitnodiging";
 import {
   BUCKET,
   MAX_BESTANDEN,
   MAX_GROOTTE,
   TYPES,
   keuzesUitForm,
+  linkToken,
   magKoppelen,
   magToestemming,
   nieuwPad,
@@ -19,6 +23,8 @@ import {
 } from "@/lib/jeugd/toestemming";
 
 type Staat = { fout?: string; ok?: string } | null;
+
+const GELDIG = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function vernieuw() {
   revalidatePath("/spelers", "layout");
@@ -155,4 +161,59 @@ export async function toestemmingVerwijderen(_vorige: Staat, form: FormData): Pr
   if (error) return { fout: error.message };
   vernieuw();
   return { ok: "Verwijderd." };
+}
+
+/**
+ * De opgemaakte mail met de persoonlijke link naar het online formulier,
+ * rechtstreeks verstuurd vanaf info@kwslinkhout.be. Enkel naar een ouder van
+ * deze speler of naar de speler zelf; telt mee voor het daglimiet van de clubmails.
+ */
+export async function toestemmingMailen(_vorige: Staat, form: FormData): Promise<Staat> {
+  try {
+    const { s } = await spelerDieIkMag(String(form.get("speler") ?? ""));
+    const adres = String(form.get("adres") ?? "").trim().toLowerCase();
+    // Een ouder, of de speler zelf: wie al wat ouder is staat soms enkel met
+    // zijn eigen adres in Spond.
+    const zelf = s.email?.trim().toLowerCase() === adres ? { naam: s.voornaam } : null;
+    const ouder = s.ouders.find((o) => o.email?.trim().toLowerCase() === adres) ?? zelf;
+    if (!ouder || !GELDIG.test(adres)) return { fout: "Dit adres hoort niet bij deze speler of zijn ouders." };
+
+    const sleutel = process.env.RESEND_API_KEY;
+    if (!sleutel) return { fout: "Er kan nu geen mail vertrekken." };
+    const test = process.env.EVALUATIE_MAIL_TEST?.trim() || null;
+    const { data: id, error } = await db().rpc("profiel_mail_reserveer", { p_email: test ? `test:${adres}` : adres, p_max: MAILS_PER_DAG });
+    if (error || !id) return { fout: `Vandaag zijn de ${MAILS_PER_DAG} clubmails op. Probeer het morgen opnieuw.` };
+
+    const basis = await basisUrl();
+    const m = maakToestemmingMail({
+      voornaam: s.voornaam,
+      aan: aanspreeknaam(ouder.naam),
+      link: `${basis}/toestemming?voor=${linkToken(s.id)}`,
+      basis,
+    });
+    try {
+      const r = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${sleutel}`, "Content-Type": "application/json", "Idempotency-Key": `toestemming-${id}` },
+        body: JSON.stringify({
+          from: process.env.EVALUATIE_MAIL_FROM ?? `KWS Linkhout <${CLUB_ADRES}>`,
+          to: test ? [test] : [adres],
+          reply_to: CLUB_ADRES,
+          subject: test ? `[TEST voor ${adres}] ${m.onderwerp}` : m.onderwerp,
+          html: m.html,
+          text: m.tekst,
+        }),
+      });
+      const json = (await r.json().catch(() => null)) as { id?: string; message?: string } | null;
+      if (!r.ok || !json?.id) throw new Error(json?.message ?? `Resend antwoordde ${r.status}`);
+      await db().from("profiel_mails").update({ status: "verstuurd", resend_id: json.id }).eq("id", id);
+    } catch (e) {
+      const fout = e instanceof Error ? e.message : String(e);
+      await db().from("profiel_mails").update({ status: "fout", fout }).eq("id", id);
+      return { fout: `Niet verstuurd: ${fout}` };
+    }
+    return { ok: `Verstuurd vanaf ${CLUB_ADRES} naar ${adres}${test ? ` (testmodus: naar ${test})` : ""}.` };
+  } catch (e) {
+    return { fout: e instanceof Error ? e.message : String(e) };
+  }
 }

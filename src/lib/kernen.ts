@@ -56,7 +56,9 @@ export const KERNEN: Record<string, Kernspeler[]> = {
     { naam: "Elliot Avoux", nummer: 23 },
     { naam: "Gerard Vanleuven", nummer: 99 },
     { naam: "Jorne Ghijs", nummer: 53 },
-    { naam: "Levi Lopez Hernandez", nummer: 16 },
+    // Op het toestemmingsformulier gekozen om zonder naam bij de profielfoto
+    // te staan. Zelfde werkwijze als "Speler 33" hieronder.
+    { naam: "Speler 16", nummer: 16 },
     { naam: "Maxime Mathieu", nummer: 37 },
     // Op het GDPR-formulier gevraagd om zonder naam op de site te staan. De
     // foto mag wel; "Speler 33" is enkel de sleutel waarmee de foto aan deze
@@ -67,6 +69,7 @@ export const KERNEN: Record<string, Kernspeler[]> = {
     { naam: "Senn Jacobs", nummer: 14 },
     { naam: "Sietse Darcis", nummer: 73 },
     { naam: "Stan Tielens", nummer: 27 },
+    { naam: "Thomas Flossie" },
     { naam: "Tygo de Grave", nummer: 3 },
     { naam: "Warre Reynders", nummer: 32 },
     { naam: "Wout Buekenberghs" },
