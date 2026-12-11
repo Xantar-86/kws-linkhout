@@ -1,7 +1,6 @@
 import { ongeval, type Ongeval } from "./ongeval";
 import { huidigAccount, mijnSpeler } from "./toegang";
 import { huidigeGebruiker, magSpeler } from "@/lib/jeugd/toegang";
-import { leestVertrouwelijk } from "@/lib/jeugd/vertrouwelijk";
 import { speler } from "@/lib/jeugd/gegevens";
 
 type Gevonden = { o: Ongeval; s: { voornaam: string; achternaam: string } } | null;
@@ -16,10 +15,10 @@ export async function ongevalVoorAccount(id: string): Promise<Gevonden> {
   return m ? { o, s: m.speler } : null;
 }
 
-/** Voor het spelersdossier: enkel coördinator en bestuur, niet de trainers. */
+/** Voor het spelersdossier: wie de speler mag zien (trainers van de ploeg, coördinator, bestuur). */
 export async function ongevalVoorDossier(id: string): Promise<Gevonden> {
   const ik = await huidigeGebruiker();
-  if (!ik || !leestVertrouwelijk(ik)) return null;
+  if (!ik) return null;
   const o = await ongeval(id);
   if (!o) return null;
   const s = await speler(o.speler_id);

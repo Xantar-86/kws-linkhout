@@ -110,8 +110,8 @@ export function OngevallenBlok({ spelerId, voornaam, jij, ongevallen }: { speler
 
         <OngevalFormulier spelerId={spelerId} voornaam={voornaam} vandaag={vandaag} jij={jij} />
         <p className="text-xs text-inkt-600">
-          Pas als je het ingevulde formulier oplaadt, gaat alles per mail naar de club. In het spelersdossier zien enkel de jeugdcoördinatoren en het
-          bestuur je gegevens en het document; de trainer ziet alleen dat er een ongeval was.
+          Pas als je het ingevulde formulier oplaadt, gaat alles per mail naar de club. In het spelersdossier zien de trainers van de ploeg, de
+          jeugdcoördinatoren en het bestuur je gegevens en het document.
         </p>
       </Blok>
     </section>

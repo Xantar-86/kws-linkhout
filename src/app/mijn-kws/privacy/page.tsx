@@ -83,8 +83,8 @@ export default function Privacy() {
             <li>
               <strong>Ongeval.</strong> Wat je invult (datum, wanneer en hoe het gebeurde, het letsel, je naam en e-mailadres en eventueel een telefoonnummer) en
               het formulier van de geneesheer dat je oplaadt. Dat zijn medische gegevens. Pas als je het formulier oplaadt, gaat alles per
-              mail naar de club, die de aangifte bij de verzekering van de voetbalbond indient. In het spelersdossier zien enkel de
-              jeugdcoördinatoren en het bestuur de details en het document; de trainer ziet alleen dat er een ongeval was.
+              mail naar de club, die de aangifte bij de verzekering van de voetbalbond indient. In het spelersdossier zien de trainers van de
+              ploeg, de jeugdcoördinatoren en het bestuur de details en het document.
             </li>
             <li>
               <strong>Attest voor de mutualiteit.</strong> Op het formulier zetten we enkel de naam van de speler, nooit een adres of

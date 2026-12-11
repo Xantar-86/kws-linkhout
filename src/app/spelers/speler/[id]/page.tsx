@@ -257,7 +257,7 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
           {ongevallen.length > 0 && (
             <Kaart
               titel="Ongevallen"
-              rechts={<span className="text-xs text-inkt-600">{coordinatorZicht ? "ingediend via Mijn KWS" : "details enkel voor coördinator en bestuur"}</span>}
+              rechts={<span className="text-xs text-inkt-600">ingediend via Mijn KWS</span>}
             >
               <ul className="grid gap-4">
                 {ongevallen.map((o) => {
@@ -267,14 +267,12 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">Ongeval van {dmj(o.datum)}</span>
                         <span className="text-inkt-600">{TIJDENS[o.tijdens].toLowerCase()}</span>
-                        {coordinatorZicht && (
-                          <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${tot < nu ? "bg-zand-100 text-inkt-700" : "bg-amber-50 text-amber-800"}`}>
-                            Bond uiterlijk {dmj(tot)}
-                          </span>
-                        )}
+                        <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${tot < nu ? "bg-zand-100 text-inkt-700" : "bg-amber-50 text-amber-800"}`}>
+                          Bond uiterlijk {dmj(tot)}
+                        </span>
                       </span>
-                      {coordinatorZicht && (
-                        <>
+                      {/* Trainers van de ploeg, coördinator en bestuur zien alles. */}
+                      <>
                           <span className="whitespace-pre-line">{o.beschrijving}</span>
                           {o.letsel && <span className="text-inkt-700">Letsel: {o.letsel}</span>}
                           <span className="text-xs text-inkt-600">
@@ -292,8 +290,7 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
                               </a>
                             ))}
                           </span>
-                        </>
-                      )}
+                      </>
                     </li>
                   );
                 })}
