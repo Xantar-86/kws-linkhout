@@ -235,13 +235,44 @@ for (const [kern, lijst] of Object.entries(KERNEN)) {
   for (const k of lijst) if (!kernOpNaam.has(sleutel(k.naam))) kernOpNaam.set(sleutel(k.naam), { ...k, kern });
 }
 
-export function siteFoto(s: Pick<Speler, "voornaam" | "achternaam">): { klein: string; groot: string } | null {
-  const f = fotoOpNaam.get(sleutel(`${s.voornaam} ${s.achternaam}`));
+/**
+ * Spelers die op de website zonder naam staan, omdat dat zo gevraagd werd op
+ * het toestemmingsformulier. Op de site heten ze "Speler <nummer>"; in het
+ * dossier mag hun foto wel gewoon bij hun naam. De koppeling loopt via het
+ * Spond-ID, zodat de echte naam nergens in de code van de site staat.
+ */
+const SITENAAM_OP_ID: Record<string, string> = {
+  "395D2E5B430E4E52812FA172D535A764": "Speler 33",
+  "25F44AF1B00C40F8A5B01A07BC77E363": "Speler 16",
+};
+
+type Wie = Pick<Speler, "voornaam" | "achternaam"> & { id?: string };
+
+/**
+ * De sleutel waaronder de speler op de website staat. Bij "Speler 33" telt
+ * het nummer mee: de gewone sleutel laat cijfers weg en dan zouden alle
+ * spelers zonder naam dezelfde foto krijgen.
+ */
+function siteSleutel(s: Wie): string {
+  const zonderNaam = s.id ? SITENAAM_OP_ID[s.id] : undefined;
+  return zonderNaam ? `#${zonderNaam}` : sleutel(`${s.voornaam} ${s.achternaam}`);
+}
+
+for (const f of siteFotos) if (Object.values(SITENAAM_OP_ID).includes(f.naam)) fotoOpNaam.set(`#${f.naam}`, f);
+for (const [kern, lijst] of Object.entries(KERNEN)) {
+  for (const k of lijst) {
+    const sl = `#${k.naam}`;
+    if (Object.values(SITENAAM_OP_ID).includes(k.naam) && !kernOpNaam.has(sl)) kernOpNaam.set(sl, { ...k, kern });
+  }
+}
+
+export function siteFoto(s: Wie): { klein: string; groot: string } | null {
+  const f = fotoOpNaam.get(siteSleutel(s));
   return f ? { klein: f.klein, groot: f.groot } : null;
 }
 
-export function siteKern(s: Pick<Speler, "voornaam" | "achternaam">): (Kernspeler & { kern: string }) | null {
-  return kernOpNaam.get(sleutel(`${s.voornaam} ${s.achternaam}`)) ?? null;
+export function siteKern(s: Wie): (Kernspeler & { kern: string }) | null {
+  return kernOpNaam.get(siteSleutel(s)) ?? null;
 }
 
 export function leeftijd(geboortedatum: string | null, op = new Date()): number | null {
@@ -326,7 +357,7 @@ export async function ploegNamen(): Promise<Map<string, string>> {
 }
 
 /** Positie voor op de fiche: wat de trainer koos, anders wat op de site staat. */
-export function positieVan(s: Pick<Speler, "voornaam" | "achternaam" | "extra">): string | undefined {
+export function positieVan(s: Wie & Pick<Speler, "extra">): string | undefined {
   const code = s.extra.positiecode as string | undefined;
   if (code && POSITIE_NAAM[code]) return POSITIE_NAAM[code];
   if (typeof s.extra.positie === "string") return s.extra.positie;
@@ -334,7 +365,7 @@ export function positieVan(s: Pick<Speler, "voornaam" | "achternaam" | "extra">)
   return kern?.positie ? POSITIE_NAAM[kern.positie] : undefined;
 }
 
-export function rugnummerVan(s: Pick<Speler, "voornaam" | "achternaam" | "extra">): number | undefined {
+export function rugnummerVan(s: Wie & Pick<Speler, "extra">): number | undefined {
   return (s.extra.rugnummer as number | undefined) ?? siteKern(s)?.nummer;
 }
 
