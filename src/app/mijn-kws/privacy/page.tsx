@@ -63,13 +63,57 @@ export default function Privacy() {
             <li>Naam, ploeg, rugnummer en positie van de speler.</li>
             <li>De aanwezigheden op trainingen en wedstrijden, zoals ze in Spond staan.</li>
             <li>De verslagen van de evaluaties, maar enkel nadat de trainer ze besproken en vrijgegeven heeft.</li>
+            <li>Je eigen antwoorden op een evaluatie, ook nadat die afgesloten is.</li>
             <li>Of het formulier voor de toestemming voor foto&apos;s en filmpjes ingevuld is.</li>
             <li>De namen van de trainers van de ploeg.</li>
+            <li>De wedstrijden, uitslagen en het klassement van de ploeg, zoals de voetbalbond ze publiceert.</li>
           </ul>
           <p>
             Een ouder ziet enkel zijn eigen kinderen, een speler enkel zichzelf. Notities van trainers, medische informatie en
             aandachtspunten staan niet in Mijn KWS.
           </p>
+        </Deel>
+
+        <Deel titel="Wat je zelf via Mijn KWS doorgeeft">
+          <ul>
+            <li>
+              <strong>Gesprek met de jeugdcoördinator.</strong> Je berichten en de antwoorden van de club worden bewaard bij de speler.
+              Enkel de jeugdcoördinatoren en het bestuur lezen ze, de trainer niet.
+            </li>
+            <li>
+              <strong>Ongeval.</strong> Wat je invult (datum, wanneer en hoe het gebeurde, het letsel, je naam en e-mailadres en eventueel een telefoonnummer) en
+              het formulier van de geneesheer dat je oplaadt. Dat zijn medische gegevens. Pas als je het formulier oplaadt, gaat alles per
+              mail naar de club, die de aangifte bij de verzekering van de voetbalbond indient. In het spelersdossier zien enkel de
+              jeugdcoördinatoren en het bestuur de details en het document; de trainer ziet alleen dat er een ongeval was.
+            </li>
+            <li>
+              <strong>Attest voor de mutualiteit.</strong> Op het formulier zetten we enkel de naam van de speler, nooit een adres of
+              rijksregisternummer. Een attest van een kamp krijg je enkel als de speler voor dat kamp ingeschreven was en betaald heeft;
+              daarvoor vergelijken we de naam en geboortedatum uit de inschrijving met de gegevens van de speler.
+            </li>
+            <li>
+              <strong>Helpen bij de club.</strong> Als je je opgeeft als vrijwilliger: je naam, e-mailadres, telefoonnummer en waarmee je
+              wilt helpen. Dat gaat per mail naar info@kwslinkhout.be en wordt bewaard zodat de club je kan contacteren.
+            </li>
+          </ul>
+        </Deel>
+
+        <Deel titel="Meldingen">
+          <ul>
+            <li>
+              Bij een nieuw verslag van de trainer, een antwoord van de jeugdcoördinator of een evaluatie om in te vullen, komt er een
+              melding onder het belletje bovenaan. Die meldingen blijven staan tot je ze zelf wist.
+            </li>
+            <li>
+              Zet je de meldingen op je gsm aan, dan bewaren we voor dat toestel een adres van de meldingsdienst van Apple, Google of je
+              browser. Daarlangs sturen we de melding. Een melding zegt enkel wat er is en voor welke speler, nooit de inhoud: ze kan op
+              een vergrendeld scherm verschijnen.
+            </li>
+            <li>
+              Zet je de meldingen uit met de knop in Mijn KWS, dan wissen we dat adres meteen. Zet je ze uit in de instellingen van je
+              toestel, dan wissen we het zodra de meldingsdienst laat weten dat het niet meer werkt.
+            </li>
+          </ul>
         </Deel>
 
         <Deel titel="Wat houden we bij over je account?">
@@ -96,6 +140,7 @@ export default function Privacy() {
             <li>Supabase, de databank van de clubsite, met servers in Ierland.</li>
             <li>Vercel, waar de clubsite draait.</li>
             <li>Resend, dat de mails van de club verstuurt.</li>
+            <li>De meldingsdienst van Apple, Google of je browser, als je de meldingen op je gsm aanzet.</li>
           </ul>
           <p>Binnen de club zien de trainers, de jeugdcoördinator en het bestuur de gegevens van de spelers waarvoor ze verantwoordelijk zijn.</p>
         </Deel>

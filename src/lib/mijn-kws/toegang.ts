@@ -26,7 +26,7 @@ import { wachtwoordKlopt, wachtwoordOpslag } from "@/lib/jeugd/toegang";
  * nooit voor het andere.
  */
 
-export const PRIVACY_VERSIE = "2026-12";
+export const PRIVACY_VERSIE = "2026-12-11";
 const KOEKJE = "kws_profiel";
 const PAD = "/mijn-kws";
 const DUUR_DAGEN = 90;
