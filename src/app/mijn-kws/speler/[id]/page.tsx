@@ -328,7 +328,7 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
                   </summary>
                   <div className="grid gap-5 border-t border-zand-200 p-4">
                     <p className="text-sm text-inkt-600">Scores van 1 (moet nog veel groeien) tot 5 (uitstekend), voor de leeftijd van {s.voornaam}.</p>
-                    {v.eigen && jij ? (
+                    {v.eigen ? (
                       <>
                         <Vergelijking trainer={v.trainer.antwoorden} speler={v.eigen.antwoorden} inst={inst} />
                         <Verslag rol="trainer" profiel={profielVan(v.trainer, v.ronde)} inst={inst} a={v.trainer.antwoorden} zonderScores />

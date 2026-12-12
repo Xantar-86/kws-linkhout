@@ -38,6 +38,9 @@ export default async function EvaluatieViaLink({ params }: { params: Promise<{ t
   const tr = await evaluatieVanSpeler(r.id, e.speler_id, "trainer");
   const verslag = tr?.vrijgegeven && tr.ingediend ? tr : null;
   const ouders = e.rol === "ouders";
+  // De ouders zien bij het verslag ook hoe hun kind zichzelf inschatte.
+  const zelf = !verslag ? null : ouders ? await evaluatieVanSpeler(r.id, e.speler_id, "speler") : e;
+  const vergelijk = zelf?.ingediend ? zelf : null;
   const jong = e.groep !== "oud";
   const modus = gesprekVoor(r, e.speler_id);
   const profiel = profielVan(e, r);
@@ -90,9 +93,9 @@ export default async function EvaluatieViaLink({ params }: { params: Promise<{ t
                 Scores van 1 (moet nog veel groeien) tot 5 (uitstekend), voor de leeftijd van {s.voornaam}.
               </p>
             </div>
-            {e.rol === "speler" && e.ingediend ? (
+            {vergelijk ? (
               <>
-                <Vergelijking trainer={verslag.antwoorden} speler={e.antwoorden} inst={inst} />
+                <Vergelijking trainer={verslag.antwoorden} speler={vergelijk.antwoorden} inst={inst} />
                 <Verslag rol="trainer" profiel={profielVan(verslag, r)} inst={inst} a={verslag.antwoorden} zonderScores />
               </>
             ) : (
