@@ -36,11 +36,13 @@ export default async function EvaluatieViaLink({ params }: { params: Promise<{ t
   const open = isOpen(r);
   const inst = instellingen(r);
   const tr = await evaluatieVanSpeler(r.id, e.speler_id, "trainer");
-  const verslag = tr?.vrijgegeven && tr.ingediend ? tr : null;
   const ouders = e.rol === "ouders";
-  // De ouders zien bij het verslag ook hoe hun kind zichzelf inschatte.
-  const zelf = !verslag ? null : ouders ? await evaluatieVanSpeler(r.id, e.speler_id, "speler") : e;
+  // Het verslag is pas te zien als de trainer het vrijgaf én de speler zijn eigen
+  // evaluatie doorstuurde. De ouders zien er ook bij hoe hun kind zichzelf inschatte.
+  const vrij = tr?.vrijgegeven && tr.ingediend ? tr : null;
+  const zelf = !vrij ? null : ouders ? await evaluatieVanSpeler(r.id, e.speler_id, "speler") : e;
   const vergelijk = zelf?.ingediend ? zelf : null;
+  const verslag = vergelijk ? vrij : null;
   const jong = e.groep !== "oud";
   const modus = gesprekVoor(r, e.speler_id);
   const profiel = profielVan(e, r);

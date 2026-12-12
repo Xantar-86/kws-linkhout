@@ -62,7 +62,7 @@ export default function Privacy() {
           <ul>
             <li>Naam, ploeg, rugnummer en positie van de speler.</li>
             <li>De aanwezigheden op trainingen en wedstrijden, zoals ze in Spond staan.</li>
-            <li>De verslagen van de evaluaties, maar enkel nadat de trainer ze besproken en vrijgegeven heeft.</li>
+            <li>De verslagen van de evaluaties, maar enkel nadat de trainer ze vrijgegeven heeft en de speler zijn eigen evaluatie ingevuld heeft.</li>
             <li>Je eigen antwoorden op een evaluatie, ook nadat die afgesloten is.</li>
             <li>Of het formulier voor de toestemming voor foto&apos;s en filmpjes ingevuld is.</li>
             <li>De namen van de trainers van de ploeg.</li>

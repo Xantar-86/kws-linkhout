@@ -168,7 +168,7 @@ export function Vergelijking({ trainer, speler, inst }: { trainer?: Antwoorden; 
       <div className="grid items-start gap-3 @3xl:grid-cols-2 @3xl:gap-x-10">
       {zichtbaar.map((g) => (
         <div key={g.titel} className="grid gap-1">
-          <div className="flex items-baseline justify-between gap-3 border-b border-zand-200 pb-1">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-zand-200 pb-1">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-inkt-600">{g.titel}</h4>
             <span className="text-xs tabular-nums text-inkt-600">
               gemiddeld trainer {gem(g.paren.map((p) => p.t))} · speler {gem(g.paren.map((p) => p.s))}
@@ -178,8 +178,12 @@ export function Vergelijking({ trainer, speler, inst }: { trainer?: Antwoorden; 
             {g.paren.map((p) => {
               const verschil = p.t !== undefined && p.s !== undefined && Math.abs(p.t - p.s) >= 2;
               return (
-                <li key={p.id} className={`grid grid-cols-[1fr_auto] items-center gap-3 rounded-lg px-2 py-1 text-sm ${verschil ? "bg-zand-100" : ""}`}>
-                  <span>
+                // Op een smal scherm (gsm) staat de schaal onder de vraag, anders ernaast.
+                <li
+                  key={p.id}
+                  className={`grid min-w-0 grid-cols-1 gap-1 rounded-lg px-2 py-1.5 text-sm @md:grid-cols-[1fr_auto] @md:items-center @md:gap-3 @md:py-1 ${verschil ? "bg-zand-100" : ""}`}
+                >
+                  <span className="min-w-0">
                     {p.tekst}
                     {verschil && (
                       <span className="ml-2 whitespace-nowrap rounded bg-inkt-900 px-1.5 py-0.5 text-[11px] font-semibold text-white">
@@ -187,7 +191,7 @@ export function Vergelijking({ trainer, speler, inst }: { trainer?: Antwoorden; 
                       </span>
                     )}
                   </span>
-                  <svg viewBox={`0 0 ${B} 20`} className="w-36" role="img" aria-label={`Trainer ${p.t ?? "geen"}, speler ${p.s ?? "geen"}`}>
+                  <svg viewBox={`0 0 ${B} 20`} className="w-full max-w-60 @md:w-36" role="img" aria-label={`Trainer ${p.t ?? "geen"}, speler ${p.s ?? "geen"}`}>
                     <line x1={x(1)} x2={x(5)} y1="10" y2="10" stroke="#e7e1d4" strokeWidth="2" strokeLinecap="round" />
                     {[1, 2, 3, 4, 5].map((w) => (
                       <circle key={w} cx={x(w)} cy="10" r="1.5" fill="#c9c0ad" />

@@ -4,6 +4,7 @@ import { CLUB_ADRES, MAILS_PER_DAG, maakVerslagMail } from "./clubmail";
 import { evaluatieVanSpeler, ronde as leesRonde } from "./evaluatie";
 import { speler as leesSpeler } from "./gegevens";
 import { isDemo } from "./demo";
+import { MELDINGEN, meldOverSpeler } from "@/lib/mijn-kws/push";
 
 /**
  * De mail "het verslag staat klaar", vanaf info@kwslinkhout.be.
@@ -24,6 +25,27 @@ import { isDemo } from "./demo";
  * Testen: met EVALUATIE_MAIL_TEST=<adres> gaat de mail naar dat adres, met de
  * echte ontvanger in het onderwerp. Een testmail telt niet als verstuurd.
  */
+
+/**
+ * Na elke stap die het verslag dichterbij brengt (vrijgeven, of een speler of
+ * ouder die indient): de melding in Mijn KWS zodra het verslag zichtbaar is
+ * (trainer vrijgegeven en speler ingevuld), en de mail zodra ook de ouders
+ * ingevuld hebben. Beide gaan maar één keer.
+ */
+export async function naVerslagStap(rondeId: string, spelerId: string, basis: string): Promise<void> {
+  try {
+    const [trainer, eigen] = await Promise.all([
+      evaluatieVanSpeler(rondeId, spelerId, "trainer"),
+      evaluatieVanSpeler(rondeId, spelerId, "speler"),
+    ]);
+    if (!trainer?.ingediend || !trainer.vrijgegeven || !eigen?.ingediend) return;
+    // De sleutel per trainersevaluatie zorgt dat de melding maar één keer komt.
+    await meldOverSpeler(spelerId, `verslag:${trainer.id}`, MELDINGEN.verslag(spelerId));
+    await verslagMailAlsKlaar(rondeId, spelerId, basis);
+  } catch (e) {
+    console.error("Na verslagstap:", e instanceof Error ? e.message : e);
+  }
+}
 
 const GELDIG = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LOS = /^(ouder|mama|papa|moeder|vader|mams|paps)$/i;

@@ -25,9 +25,14 @@ export type Overzicht = {
   toestemmingLink: string;
 };
 
-/** Een verslag telt als nieuw als de trainer het de voorbije 30 dagen vrijgaf. */
+/**
+ * Een verslag telt als nieuw als het de voorbije 30 dagen zichtbaar werd: bij het
+ * vrijgeven, of later, toen de speler zijn eigen evaluatie doorstuurde.
+ */
 export function isNieuw(v: Verslag): boolean {
-  return Boolean(v.trainer.vrijgegeven && Date.now() - new Date(v.trainer.vrijgegeven).getTime() < 30 * 864e5);
+  if (!v.trainer.vrijgegeven) return false;
+  const zichtbaar = Math.max(new Date(v.trainer.vrijgegeven).getTime(), v.eigen?.ingediend ? new Date(v.eigen.ingediend).getTime() : 0);
+  return Date.now() - zichtbaar < 30 * 864e5;
 }
 
 export async function overzicht(m: MijnSpeler): Promise<Overzicht> {
@@ -41,7 +46,8 @@ export async function overzicht(m: MijnSpeler): Promise<Overzicht> {
   const open: OpenEvaluatie[] = [];
   const ingevuld: OpenEvaluatie[] = [];
   for (const x of evals) {
-    if (x.trainer?.ingediend && x.trainer.vrijgegeven) verslagen.push({ ronde: x.ronde, trainer: x.trainer, eigen: x.speler?.ingediend ? x.speler : undefined });
+    // Pas zichtbaar als de trainer het vrijgaf én de speler zijn eigen evaluatie doorstuurde.
+    if (x.trainer?.ingediend && x.trainer.vrijgegeven && x.speler?.ingediend) verslagen.push({ ronde: x.ronde, trainer: x.trainer, eigen: x.speler });
     const mijn = m.rol === "speler" ? x.speler : x.ouders;
     if (!mijn?.token || x.ronde.status !== "verstuurd") continue;
     const e = { ronde: x.ronde, href: `/evaluatie/${mijn.token}`, ingediend: Boolean(mijn.ingediend) };
