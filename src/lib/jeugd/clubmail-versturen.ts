@@ -40,6 +40,8 @@ export async function mailsVanRonde(rondeId: string): Promise<MailRij[]> {
     .not("adres", "like", "test:%")
     // Antwoorden van de coördinator horen niet bij de evaluatiemails.
     .not("links", "cs", "{antwoord}")
+    // De mail met het verslag ook niet: die is geen uitnodiging.
+    .not("links", "cs", "{verslag}")
     .order("aangemaakt")
     .range(0, 9999);
   if (error) throw new Error(`Mails: ${error.message}`);

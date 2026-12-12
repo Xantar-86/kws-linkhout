@@ -28,6 +28,7 @@ import type { Staat } from "./acties";
 import { basisUrl } from "@/lib/jeugd/url";
 import { leestVertrouwelijk, meld, vertrouwelijkeTekst } from "@/lib/jeugd/vertrouwelijk";
 import { verstuurPloeg } from "@/lib/jeugd/clubmail-versturen";
+import { verslagMailAlsKlaar } from "@/lib/jeugd/verslagmail";
 import { magMailen } from "@/lib/jeugd/toegang";
 import { datumLang } from "./Onderdelen";
 import { ontvangers, verstuurAntwoord, verstuurClubBericht } from "@/lib/jeugd/antwoord";
@@ -272,7 +273,12 @@ export async function besprokenZetten(_vorige: Staat, form: FormData): Promise<S
   if (error) return { fout: `Bewaren mislukt: ${error.message}` };
   revalidatePath(`/spelers/evaluaties/${e.ronde_id}`, "layout");
   revalidatePath(`/spelers/speler/${e.speler_id}`);
-  if (!intrekken && form.get("vrijgeven") === "on") after(() => meldOverSpeler(e.speler_id, `verslag:${e.id}`, MELDINGEN.verslag(e.speler_id)));
+  if (!intrekken && form.get("vrijgeven") === "on") {
+    after(() => meldOverSpeler(e.speler_id, `verslag:${e.id}`, MELDINGEN.verslag(e.speler_id)));
+    // De mail vertrekt pas als ook speler en ouders ingevuld hebben; anders later, bij hun indienen.
+    const basis = await basisUrl();
+    after(() => verslagMailAlsKlaar(e.ronde_id, e.speler_id, basis));
+  }
   return { ok: intrekken ? "Het verslag is niet meer zichtbaar voor speler en ouders." : "Bewaard." };
 }
 
@@ -329,6 +335,11 @@ export async function linkBewaren(_vorige: Staat, form: FormData): Promise<Staat
       basis: await basisUrl(),
       gewijzigd: Boolean(e.ingediend) && veranderd,
     });
+  }
+  // Was dit de laatste evaluatie die nog ontbrak, dan kan de mail met het verslag vertrekken.
+  if (indienen && !e.ingediend) {
+    const basis = await basisUrl();
+    after(() => verslagMailAlsKlaar(e.ronde_id, e.speler_id, basis));
   }
   return { ok: indienen ? "Bedankt! Je antwoorden zijn doorgestuurd." : "Tussentijds bewaard. Je kunt later verder via dezelfde link." };
 }

@@ -216,3 +216,63 @@ export function maakClubMail(m: ClubMailPlan, c: ClubMailContext): { onderwerp: 
     vraag: "Vragen? Antwoord gewoon op deze mail of spreek de trainer aan aan het veld.",
   });
 }
+
+/**
+ * De mail als het verslag van de trainer klaarstaat. Die vertrekt pas als de
+ * trainer het verslag vrijgaf én de speler en de ouders hun eigen evaluatie
+ * doorgestuurd hebben. Het gaat over de evaluatie van de speler, dus er gaat
+ * één mail naar wie de link van de speler kreeg: de speler zelf als hij een
+ * eigen adres heeft, anders de ouder die voor hem invulde. De link is die van
+ * de speler: daar staan de scores naast elkaar en het verslag eronder.
+ */
+export function maakVerslagMail(m: { voornaam: string; aan: string; naarSpeler: boolean; link: string; ploeg: string; ronde: string; basis: string }) {
+  const v = m.voornaam;
+  const vast = {
+    ploeg: m.ploeg,
+    ronde: m.ronde,
+    tot: "",
+    basis: m.basis,
+    naam: "De jeugdwerking van KWS Linkhout",
+    functie: `Spelersevaluatie ${m.ploeg}`,
+    koppen: { ondertitel: `${m.ronde} · ${m.ploeg}`, voorKnop: "Het verslag:", stappen: "Wat je er vindt", daarna: "Vragen?" },
+    vraag: "",
+  };
+  if (m.naarSpeler) {
+    return bouwMail({
+      ...vast,
+      onderwerp: `Je verslag bij KWS Linkhout staat klaar (${m.ploeg})`,
+      titel: `Je verslag staat klaar, ${v}`,
+      groet: `Dag ${v},`,
+      intro: [
+        "Je trainer, jij en je ouders hebben alle drie de evaluatie ingevuld. Bedankt daarvoor!",
+        "Je trainer heeft het verslag nu vrijgegeven. Je vindt het via dezelfde link waarmee je je evaluatie invulde.",
+      ],
+      knoppen: [{ tekst: "Mijn verslag bekijken", link: m.link }],
+      stappen: [
+        "Klik op de knop. Aanmelden is niet nodig.",
+        "Bovenaan zie je jouw scores naast die van je trainer.",
+        "Daaronder staat het verslag van je trainer, met je werkpunten.",
+      ],
+      daarna: "Vragen over je verslag, of wil je er graag eens over praten? Spreek je trainer gerust aan op training, of antwoord op deze mail.",
+      persoonlijk: "Deze link is enkel voor jou: stuur hem niet door.",
+    });
+  }
+  return bouwMail({
+    ...vast,
+    onderwerp: `Het verslag van ${v} staat klaar (${m.ploeg})`,
+    titel: `Het verslag van ${v} staat klaar`,
+    groet: m.aan ? `Dag ${m.aan},` : "Dag,",
+    intro: [
+      `De trainer, ${v} en jullie als ouders hebben alle drie de evaluatie ingevuld. Bedankt daarvoor!`,
+      `De trainer heeft het verslag nu vrijgegeven. Je vindt het via dezelfde link waarmee ${v} de eigen evaluatie invulde.`,
+    ],
+    knoppen: [{ tekst: `Verslag van ${v} bekijken`, link: m.link }],
+    stappen: [
+      "Klik op de knop. Aanmelden is niet nodig.",
+      `Bovenaan zie je de scores van ${v} naast die van de trainer.`,
+      "Daaronder staat het verslag van de trainer, met de werkpunten.",
+    ],
+    daarna: `Vragen over het verslag, of wil je er graag eens over praten? Spreek de trainer gerust aan aan het veld, of antwoord op deze mail.`,
+    persoonlijk: `Deze link hoort bij ${v}: stuur hem niet door.`,
+  });
+}

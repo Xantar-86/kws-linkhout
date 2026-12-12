@@ -157,25 +157,36 @@ export type MailInhoud = {
   /** Ondertekening: naam en functie. */
   naam: string;
   functie: string;
+  /**
+   * Andere koppen voor een mail die niets laat invullen (bv. het verslag).
+   * Leeg = de koppen van de uitnodiging.
+   */
+  koppen?: { ondertitel: string; voorKnop: string; stappen: string; daarna: string };
 };
 
 /** De opgemaakte evaluatiemail (html en gewone tekst), in de stijl van de clubmails. */
 export function bouwMail(t: MailInhoud): { onderwerp: string; html: string; tekst: string } {
   const ondertekening = `Sportieve groeten,\n${t.naam}\n${t.functie}`;
+  const koppen = t.koppen ?? {
+    ondertitel: `${t.ronde} · invullen tot en met ${t.tot}`,
+    voorKnop: `Invullen kan tot en met ${t.tot}:`,
+    stappen: "Zo werkt het",
+    daarna: "En daarna?",
+  };
 
   const tekst = [
     t.groet,
     "",
     ...t.intro.flatMap((p) => [p, ""]),
-    `Invullen kan tot en met ${t.tot}:`,
+    koppen.voorKnop,
     ...t.knoppen.flatMap((k) => (t.knoppen.length > 1 ? [`${k.label ?? k.tekst}:`, k.link, ""] : [k.link, ""])),
-    "Zo werkt het:",
+    `${koppen.stappen}:`,
     ...t.stappen.map((s, i) => `${i + 1}. ${s}`),
     "",
     t.daarna,
     "",
     t.persoonlijk,
-    t.vraag,
+    ...(t.vraag ? [t.vraag] : []),
     "",
     ondertekening,
   ].join("\n");
@@ -212,14 +223,14 @@ export function bouwMail(t: MailInhoud): { onderwerp: string; html: string; teks
   <tr>
     <td style="padding:26px 24px 8px 24px">
       <h1 style="margin:0 0 2px 0;font-size:22px;line-height:1.3;color:${ROOD}">${ontsnap(t.titel)}</h1>
-      <p style="margin:0 0 18px 0;font-size:14px;color:${GRIJS}">${ontsnap(t.ronde)} &middot; invullen tot en met ${ontsnap(t.tot)}</p>
+      <p style="margin:0 0 18px 0;font-size:14px;color:${GRIJS}">${ontsnap(koppen.ondertitel).replace(" · ", " &middot; ")}</p>
       ${p(t.groet)}
       ${t.intro.map((s) => p(s)).join("\n      ")}
       ${t.knoppen.map(knop).join("\n      ")}
 
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${ZAND}" style="width:100%;border-collapse:collapse;background:${ZAND};border-radius:12px;margin-top:4px">
         <tr><td style="padding:14px 16px">
-          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:${GRIJS};margin-bottom:8px">Zo werkt het</div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:${GRIJS};margin-bottom:8px">${ontsnap(koppen.stappen)}</div>
           <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
             ${t.stappen
               .map(
@@ -235,7 +246,7 @@ export function bouwMail(t: MailInhoud): { onderwerp: string; html: string; teks
 
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;border-left:4px solid ${ROOD};margin:18px 0 0 0">
         <tr><td style="padding:2px 0 2px 14px">
-          <div style="font-size:14px;font-weight:700;color:${INKT};margin-bottom:4px">En daarna?</div>
+          <div style="font-size:14px;font-weight:700;color:${INKT};margin-bottom:4px">${ontsnap(koppen.daarna)}</div>
           <div style="font-size:14px;line-height:1.6;color:${TEKST}">${ontsnap(t.daarna)}</div>
         </td></tr>
       </table>
