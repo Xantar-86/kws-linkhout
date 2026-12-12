@@ -355,7 +355,7 @@ export default async function Coordinator() {
 
       <GesprekkenSectie
         lijst={gevraagd}
-        uitleg='Uit de laatste evaluatie van elke ploeg: spelers waarvoor de trainer een gesprek wil, of waarvan de ouders om een gesprek vroegen. Een gesprek staat bij "Gehad" zodra de trainer het verslag als besproken aanduidt. De trainers zien dezelfde lijst voor hun ploegen.'
+        uitleg='Uit de laatste evaluatie van elke ploeg: spelers waarvoor de trainer een gesprek wil, of waarvan de ouders om een gesprek vroegen, met het moment dat de ouders kozen als de trainer momenten voorstelde. Een gesprek staat bij "Gehad" zodra de trainer het verslag als besproken aanduidt. De trainers zien dezelfde lijst voor hun ploegen.'
       />
 
       <section id="spelers" className="grid scroll-mt-6 gap-4">

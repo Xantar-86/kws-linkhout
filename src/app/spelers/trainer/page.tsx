@@ -71,7 +71,7 @@ export default async function Trainer() {
 
       <GesprekkenSectie
         lijst={gevraagd}
-        uitleg='Uit de laatste evaluatie van je ploegen: spelers waarvoor jij een gesprek wil, of waarvan de ouders om een gesprek vroegen. Neem zelf contact op om een moment af te spreken. Na het gesprek duid je in de evaluatie van de speler aan dat het besproken is; dan schuift het naar "Gehad".'
+        uitleg='Uit de laatste evaluatie van je ploegen: spelers waarvoor jij een gesprek wil, of waarvan de ouders om een gesprek vroegen. Stel via de knop een paar momenten voor (de ouders kiezen er een en jij krijgt een mail met een agenda-uitnodiging), of spreek zelf iets af. Hier zie je wat er afgesproken is. Na het gesprek duid je in de evaluatie van de speler aan dat het besproken is; dan schuift het naar "Gehad".'
       />
 
       <section id="evaluaties" className="grid scroll-mt-6 gap-4">

@@ -7,6 +7,9 @@ import { Vergelijking } from "@/components/jeugd/Grafieken";
 import { EvaluatieFormulier } from "@/components/jeugd/EvaluatieFormulier";
 import { Verslag } from "@/components/jeugd/Verslag";
 import { linkBewaren } from "@/app/spelers/evaluatie-acties";
+import { afspraakKiezen } from "@/app/spelers/afspraak-acties";
+import { afspraakVan } from "@/lib/jeugd/afspraak";
+import { MomentKiezen } from "@/components/jeugd/Afspraak";
 
 /**
  * De evaluatie voor speler of ouders, via hun persoonlijke link. Geen
@@ -35,8 +38,8 @@ export default async function EvaluatieViaLink({ params }: { params: Promise<{ t
   if (!r || !s || r.status !== "verstuurd") notFound();
   const open = isOpen(r);
   const inst = instellingen(r);
-  const tr = await evaluatieVanSpeler(r.id, e.speler_id, "trainer");
   const ouders = e.rol === "ouders";
+  const [tr, afspraak] = await Promise.all([evaluatieVanSpeler(r.id, e.speler_id, "trainer"), ouders ? afspraakVan(r.id, e.speler_id) : null]);
   // Het verslag is pas te zien als de trainer het vrijgaf én de speler zijn eigen
   // evaluatie doorstuurde. De ouders zien er ook bij hoe hun kind zichzelf inschatte.
   const vrij = tr?.vrijgegeven && tr.ingediend ? tr : null;
@@ -85,6 +88,27 @@ export default async function EvaluatieViaLink({ params }: { params: Promise<{ t
           )}
           {open && <p className="text-sm text-inkt-600">Invullen kan tot en met {datum(r.open_tot)}. Tussentijds bewaren mag, dezelfde link brengt je later terug.</p>}
         </section>
+
+        {afspraak && (
+          <section id="gesprek" className="grid scroll-mt-6 gap-4 rounded-xl border-2 border-primary-700 bg-white p-5">
+            <div className="grid gap-1">
+              <h2 className="font-display text-2xl font-bold uppercase">Gesprek met de trainer</h2>
+              <p className="text-sm text-inkt-700">
+                {afspraak.gekozen !== null && afspraak.gekozen >= 0
+                  ? `Afgesproken met ${afspraak.trainer_naam ?? "de trainer"}:`
+                  : `${afspraak.trainer_naam ?? "De trainer"} praat graag even met jullie over ${s.voornaam}. ${afspraak.momenten.length > 1 ? "Kies het moment dat jullie het best past." : "Laat weten of dit moment past."}`}
+              </p>
+            </div>
+            <MomentKiezen
+              actie={afspraakKiezen}
+              verborgen={{ token }}
+              a={afspraak}
+              trainer={afspraak.trainer_naam ?? "de trainer"}
+              door={afspraak.gekozen_door ?? e.ingevuld_door ?? ""}
+              agendaLink={`/evaluatie/${token}/agenda`}
+            />
+          </section>
+        )}
 
         {verslag && (
           <section className="grid gap-4 rounded-xl border-2 border-inkt-900 bg-white p-5">

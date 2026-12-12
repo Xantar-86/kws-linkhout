@@ -359,6 +359,7 @@ export function GesprekVerplicht({ actie, ronde, speler, aan }: { actie: Actie; 
         {aan ? "Gesprek verplicht ✓" : "Gesprek verplichten"}
       </button>
       {staat?.fout && <span className="text-xs text-primary-800">{staat.fout}</span>}
+      {staat?.ok && staat.ok.length > 20 && <span className="max-w-xs text-xs text-amber-900">{staat.ok}</span>}
     </form>
   );
 }

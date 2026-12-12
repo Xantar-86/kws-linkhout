@@ -6,7 +6,7 @@ import { normaal, spelersVanAdres } from "./toegang";
 /**
  * Meldingen op de gsm (web push) voor Mijn KWS.
  *
- * Enkel voor wat Spond niet zelf meldt: een nieuw verslag van de trainer,
+ * Enkel voor wat Spond niet zelf meldt: een nieuw verslag van de trainer, momenten voor een gesprek,
  * een antwoord van de jeugdcoördinator en een evaluatie om in te vullen.
  * De melding zegt wat er is en voor wie, nooit de inhoud: ze kan op een
  * vergrendeld scherm verschijnen.
@@ -76,7 +76,7 @@ async function accountsVan(spelerId: string): Promise<{ voornaam: string; accoun
 
 export type Melding = { titel: string; tekst: string; pad: string };
 
-/** De drie soorten meldingen, op één plaats. */
+/** De soorten meldingen, op één plaats. */
 export const MELDINGEN = {
   verslag: (spelerId: string) => (voornaam: string): Melding => ({
     titel: "Nieuw verslag van de trainer",
@@ -92,6 +92,11 @@ export const MELDINGEN = {
     titel: "Evaluatie om in te vullen",
     tekst: `${ronde} voor ${voornaam}. Vul ze in via Mijn KWS of de link in je mail.`,
     pad: `/mijn-kws/speler/${spelerId}`,
+  }),
+  afspraak: (spelerId: string) => (voornaam: string): Melding => ({
+    titel: "Gesprek met de trainer",
+    tekst: `De trainer stelt een paar momenten voor een gesprek over ${voornaam} voor. Kies er een in Mijn KWS.`,
+    pad: `/mijn-kws/speler/${spelerId}#afspraak`,
   }),
 };
 

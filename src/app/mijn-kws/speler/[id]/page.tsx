@@ -23,6 +23,10 @@ import { KANALEN } from "@/lib/toestemming/velden";
 import { KORT, standPerKanaal } from "@/lib/jeugd/toestemming";
 import { OngevallenBlok } from "../../OngevallenBlok";
 import { MutualiteitBlok } from "../../MutualiteitBlok";
+import { laatsteAfspraak } from "@/lib/jeugd/afspraak";
+import { gekozenMoment, momentLang, nuInBelgie } from "@/lib/jeugd/afspraak-tekst";
+import { MomentKiezen } from "@/components/jeugd/Afspraak";
+import { afspraakKiezen } from "@/app/spelers/afspraak-acties";
 
 const STATUS: Record<string, { tekst: string; kleur: string }> = {
   komt: { tekst: "Aanwezig", kleur: "bg-emerald-50 text-emerald-800" },
@@ -42,7 +46,7 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
   if (!m) notFound();
   const s = m.speler;
   const lijst = periodes();
-  const [o, perPeriode, recent, staf, wedstrijden, gesprekken, ongevallen] = await Promise.all([
+  const [o, perPeriode, recent, staf, wedstrijden, gesprekken, ongevallen, afspraak] = await Promise.all([
     overzicht(m),
     Promise.all(lijst.map((p) => aanwezigheid(p.van, p.tot, [s.id]).then((x) => x.get(s.id)))),
     recenteActiviteiten(s.id, 10),
@@ -50,7 +54,13 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
     wedstrijdBron(m),
     gesprekkenVan(m),
     ongevallenVan(s.id),
+    laatsteAfspraak(s.id),
   ]);
+  // Het gesprek met de trainer: tonen tot een dag na het afgesproken moment.
+  const afgesproken = afspraak ? gekozenMoment(afspraak) : null;
+  const gisteren = new Date(Date.parse(`${nuInBelgie()}:00Z`) - 864e5).toISOString().slice(0, 16);
+  const toonAfspraak = afspraak && (!afgesproken || afgesproken.op > gisteren) && (m.rol === "ouder" || afgesproken);
+  const mijnNaam = s.ouders.find((x) => x.email?.trim().toLowerCase() === ik.email)?.naam ?? "";
   const naam = `${s.voornaam} ${s.achternaam}`;
   const foto = siteFoto(s);
   const nr = rugnummerVan(s);
@@ -114,6 +124,36 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
             </Link>
           ))}
         </div>
+      )}
+
+      {toonAfspraak && afspraak && (
+        <section id="afspraak" className="scroll-mt-24">
+          <Blok titel="Gesprek met de trainer">
+            {m.rol === "ouder" ? (
+              <div className="grid gap-3">
+                <p className="text-sm text-inkt-700">
+                  {afgesproken
+                    ? `Afgesproken met ${afspraak.trainer_naam ?? "de trainer"}:`
+                    : `${afspraak.trainer_naam ?? "De trainer"} praat graag even met jullie over ${s.voornaam}. ${afspraak.momenten.length > 1 ? "Kies het moment dat jullie het best past." : "Laat weten of dit moment past."}`}
+                </p>
+                <MomentKiezen
+                  actie={afspraakKiezen}
+                  verborgen={{ speler: s.id, ronde: afspraak.ronde_id }}
+                  a={afspraak}
+                  trainer={afspraak.trainer_naam ?? "de trainer"}
+                  door={afspraak.gekozen_door ?? mijnNaam}
+                  agendaLink={`/mijn-kws/speler/${s.id}/agenda`}
+                />
+              </div>
+            ) : (
+              afgesproken && (
+                <p className="text-sm text-inkt-800">
+                  Je trainer spreekt met je ouders af op <strong>{momentLang(afgesproken.op)}</strong> ({afgesproken.waar}).
+                </p>
+              )
+            )}
+          </Blok>
+        </section>
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

@@ -12,6 +12,8 @@ import { ClubMailVoorbeeld, GesprekVerplicht, KeeperKnop, LinkKnoppen, PloegMail
 import { gesprekVerplichten, keeperZetten, ploegMailen, rondeAanpassen, rondeVerwijderen } from "../../evaluatie-acties";
 import { Kaart, Portret, datumLang, tijdstip } from "../../Onderdelen";
 import { Stappen, rondeVoorPagina } from "./gedeeld";
+import { afsprakenVanRondes } from "@/lib/jeugd/afspraak";
+import { AfspraakLabel } from "@/components/jeugd/Afspraak";
 
 const CHIP: Record<string, { tekst: string; kleur: string }> = {
   leeg: { tekst: "Nog niet", kleur: "bg-zand-100 text-inkt-700" },
@@ -71,9 +73,10 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
 
   // Versturen via info@kwslinkhout.be: enkel coördinator, bestuur en beheerder.
   const mailPloegen = open ? zichtbaar.filter((p) => magMailen(ik, p)) : [];
-  const [mails, vandaagVerstuurd] = await Promise.all([
+  const [mails, vandaagVerstuurd, afspraken] = await Promise.all([
     mailsVanRonde(id),
     mailPloegen.length ? mailsVandaag() : Promise.resolve(0),
+    afsprakenVanRondes([id]),
   ]);
   const vrij = Math.max(0, MAILS_PER_DAG - vandaagVerstuurd);
   const plannen = new Map<string, PloegPlan>(
@@ -205,6 +208,11 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
                       <span className="text-xs text-inkt-600">Trainer</span>
                       <span className="flex flex-wrap items-center gap-2">
                         <Chip s={status(v.trainer)} />
+                        {!v.trainer?.besproken_op && afspraken.has(`${id}|${s.id}`) && (
+                          <Link href={`/spelers/evaluaties/${id}/speler/${s.id}#gesprek`} title="Gesprek met de ouders">
+                            <AfspraakLabel a={afspraken.get(`${id}|${s.id}`)!} />
+                          </Link>
+                        )}
                         {v.trainer?.vrijgegeven && (
                           <span className="rounded-md bg-inkt-900 px-2 py-0.5 text-xs text-white">{v.trainer.besproken_op ? "Besproken" : "Verslag gedeeld"}</span>
                         )}

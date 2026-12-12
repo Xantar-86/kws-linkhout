@@ -77,9 +77,9 @@ export function Procent({ telling }: { telling: Telling | undefined }) {
   );
 }
 
-export function Kaart({ titel, children, rechts }: { titel: string; children: React.ReactNode; rechts?: React.ReactNode }) {
+export function Kaart({ titel, children, rechts, id }: { titel: string; children: React.ReactNode; rechts?: React.ReactNode; id?: string }) {
   return (
-    <section className="grid content-start gap-4 rounded-xl border border-zand-200 bg-white p-5 shadow-zacht">
+    <section id={id} className="grid scroll-mt-6 content-start gap-4 rounded-xl border border-zand-200 bg-white p-5 shadow-zacht">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-display text-lg font-bold uppercase tracking-wide">{titel}</h2>
         {rechts}

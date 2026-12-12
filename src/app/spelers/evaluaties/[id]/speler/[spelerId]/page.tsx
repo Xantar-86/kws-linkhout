@@ -20,6 +20,10 @@ import { GROEP_NAAM, KEEPER_VANAF } from "@/lib/jeugd/vragen";
 import { besprokenZetten, gesprekVerplichten, keeperZetten, trainerBewaren } from "../../../../evaluatie-acties";
 import { Balk, Kaart, Portret, tijdstip } from "../../../../Onderdelen";
 import { rondeVoorPagina } from "../../gedeeld";
+import { afspraakVan } from "@/lib/jeugd/afspraak";
+import { gekozenMoment } from "@/lib/jeugd/afspraak-tekst";
+import { AfspraakStand, MomentenSchrappen, MomentenVoorstellen } from "@/components/jeugd/Afspraak";
+import { afspraakSchrappen, afspraakVoorstellen } from "../../../../afspraak-acties";
 
 export default async function TrainerInvullen({ params }: { params: Promise<{ id: string; spelerId: string }> }) {
   const { id, spelerId } = await params;
@@ -46,11 +50,13 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
     .filter((e) => e.rol === "trainer" && e.ploeg_id === tr.ploeg_id)
     .map((e) => e.speler_id);
   const [seizoen] = periodes();
-  const [aanw, vorige, namen] = await Promise.all([
+  const [aanw, vorige, namen, afspraak] = await Promise.all([
     aanwezigheid(seizoen.van, seizoen.tot, [spelerId]),
     vorigeWerkpunten(spelerId, r),
     Promise.all(ploegIds.map((x) => leesSpeler(x))),
+    afspraakVan(id, spelerId),
   ]);
+  const afgesproken = afspraak ? gekozenMoment(afspraak) : null;
   const volgorde = namen
     .filter((x): x is NonNullable<typeof x> => Boolean(x))
     .sort((a, b) => `${a.voornaam} ${a.achternaam}`.localeCompare(`${b.voornaam} ${b.achternaam}`, "nl"));
@@ -113,7 +119,7 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
             knopTekst="Afwerken"
           />
           {(tr.ingediend || modus !== "iedereen") && (
-            <Kaart titel={gesprekNodig || gesprekOpen ? "Gesprek" : "Verslag delen"}>
+            <Kaart titel={gesprekNodig || gesprekOpen ? "Gesprek" : "Verslag delen"} id="gesprek">
               {modus !== "iedereen" && (
                 <div className="grid gap-2 rounded-lg bg-zand-50 p-3 text-sm text-inkt-800">
                   {modus === "verplicht" ? (
@@ -133,6 +139,29 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
                   <GesprekVerplicht actie={gesprekVerplichten} ronde={id} speler={spelerId} aan={modus === "verplicht"} />
                 </div>
               )}
+              {(gesprekNodig || afspraak) && (
+                <div className="grid gap-2">
+                  {afspraak ? (
+                    <AfspraakStand a={afspraak} agendaLink={`/spelers/agenda/${afspraak.id}`} />
+                  ) : modus === "verplicht" && ou?.ingediend ? (
+                    <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+                      <strong>De ouders hebben hun vragen al ingevuld</strong> en weten nog niet dat je een gesprek wil. Stel hieronder een paar
+                      momenten voor: ze krijgen een mail en kiezen er een. Of bel hen zelf.
+                    </p>
+                  ) : (
+                    <p className="text-sm text-inkt-700">Stel een paar momenten voor: de ouders krijgen een mail en kiezen er een. Of spreek zelf iets af met hen.</p>
+                  )}
+                  <MomentenVoorstellen
+                    actie={afspraakVoorstellen}
+                    ronde={id}
+                    speler={spelerId}
+                    voornaam={s.voornaam}
+                    vorige={afspraak ? { duur: afspraak.duur, uitleg: afspraak.uitleg, waar: afspraak.momenten[0]?.waar } : undefined}
+                    open={!afspraak}
+                  />
+                  {afspraak && <MomentenSchrappen actie={afspraakSchrappen} ronde={id} speler={spelerId} />}
+                </div>
+              )}
               {tr.ingediend && (
                 <>
                   <p className="text-sm text-inkt-700">
@@ -147,7 +176,7 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
                     id={tr.id}
                     besprokenOp={tr.besproken_op}
                     vrijgegeven={Boolean(tr.vrijgegeven)}
-                    vandaag={vandaag()}
+                    vandaag={afgesproken?.op.slice(0, 10) ?? vandaag()}
                     zonderGesprek={!gesprekNodig}
                   />
                 </>

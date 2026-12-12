@@ -184,7 +184,14 @@ export async function gesprekVerplichten(_vorige: Staat, form: FormData): Promis
   const { error } = await db().from("jeugd_rondes").update({ gesprek_spelers: [...lijst] }).eq("id", r.id);
   if (error) return { fout: `Bewaren mislukt: ${error.message}` };
   revalidatePath(`/spelers/evaluaties/${r.id}`, "layout");
-  return { ok: aan ? "Gesprek gevraagd." : "De ouders kiezen weer zelf." };
+  if (!aan) return { ok: "De ouders kiezen weer zelf." };
+  // Hebben de ouders hun vragen al doorgestuurd, dan lezen ze nergens dat de trainer een gesprek wil.
+  const ou = await evaluatieVanSpeler(r.id, spelerId, "ouders");
+  return {
+    ok: ou?.ingediend
+      ? "Gesprek gevraagd. De ouders vulden al in en weten het nog niet: stel bij de speler een paar momenten voor, dan krijgen ze een mail."
+      : "Gesprek gevraagd.",
+  };
 }
 
 /**

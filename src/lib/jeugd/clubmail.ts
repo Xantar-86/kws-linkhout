@@ -276,3 +276,105 @@ export function maakVerslagMail(m: { voornaam: string; aan: string; naarSpeler: 
     persoonlijk: `Deze link hoort bij ${v}: stuur hem niet door.`,
   });
 }
+
+// ---------------------------------------------------------------------------
+// Gesprek met de trainer: momenten voorstellen en bevestigen
+
+type GesprekBasis = { voornaam: string; aan: string; ploeg: string; ronde: string; basis: string; link: string; trainer: string };
+
+function gesprekVast(m: Pick<GesprekBasis, "ploeg" | "ronde" | "basis">, naam: string, functie: string) {
+  return { ploeg: m.ploeg, ronde: m.ronde, tot: "", basis: m.basis, naam, functie, vraag: "" };
+}
+
+/** Naar de ouders: de trainer stelt een paar momenten voor. */
+export function maakVoorstelMail(m: GesprekBasis & { momenten: { op: string; waar: string }[]; uitleg: string | null; lang: (op: string) => string }) {
+  const v = m.voornaam;
+  const meer = m.momenten.length > 1;
+  return bouwMail({
+    ...gesprekVast(m, m.trainer, `Trainer ${m.ploeg}, KWS Linkhout`),
+    koppen: { ondertitel: `${m.ronde} · ${m.ploeg}`, voorKnop: meer ? "Kies het moment dat jullie het best past:" : "Laat weten of dit moment past:", stappen: "Zo werkt het", daarna: "Past er geen?" },
+    onderwerp: `Gesprek over ${v}: kies een moment (${m.ploeg})`,
+    titel: `Een gesprek over ${v}`,
+    groet: m.aan ? `Dag ${m.aan},` : "Dag,",
+    intro: [
+      `Ik praat graag even met jullie over hoe het gaat met ${v}. ${meer ? "Deze momenten stel ik voor:" : "Dit moment stel ik voor:"}`,
+      ...m.momenten.map((x) => `• ${m.lang(x.op)}, ${x.waar}`),
+      ...(m.uitleg ? [m.uitleg] : []),
+    ],
+    knoppen: [{ tekst: meer ? "Moment kiezen" : "Moment bevestigen", link: m.link }],
+    stappen: [
+      "Klik op de knop. Aanmelden is niet nodig.",
+      meer ? "Duid het moment aan dat jullie past." : "Bevestig dat het moment jullie past.",
+      "Je krijgt meteen een bevestiging met een agenda-uitnodiging.",
+    ],
+    daarna: `Kies dan via dezelfde knop "Geen enkel moment past" en schrijf erbij wanneer het wel lukt. Dan zoek ik een ander moment.`,
+    persoonlijk: `Deze link hoort bij ${v}: stuur hem niet door.`,
+  });
+}
+
+/** Naar de ouders na hun keuze, met de agenda-uitnodiging als bijlage. */
+export function maakBevestigingMail(m: GesprekBasis & { moment: { op: string; waar: string }; duur: number; lang: (op: string) => string }) {
+  const v = m.voornaam;
+  return bouwMail({
+    ...gesprekVast(m, "De jeugdwerking van KWS Linkhout", `Spelersevaluatie ${m.ploeg}`),
+    koppen: { ondertitel: `${m.ronde} · ${m.ploeg}`, voorKnop: "De afspraak bekijken of wijzigen:", stappen: "In je agenda", daarna: "Vragen?" },
+    onderwerp: `Afgesproken: gesprek over ${v} op ${m.lang(m.moment.op)}`,
+    titel: `Het gesprek over ${v} staat vast`,
+    groet: m.aan ? `Dag ${m.aan},` : "Dag,",
+    intro: [`Bedankt om een moment te kiezen. Het gesprek met ${m.trainer}, de trainer van ${v}, staat vast:`, `• ${m.lang(m.moment.op)} (ongeveer ${m.duur} minuten)`, `• ${m.moment.waar}`],
+    knoppen: [{ tekst: "Afspraak bekijken", link: m.link }],
+    stappen: [
+      "In de bijlage zit een agenda-uitnodiging (gesprek.ics). Open ze om het gesprek in je agenda te zetten.",
+      "Toch een ander moment nodig? Via de knop kies je opnieuw, zolang het gesprek niet begonnen is.",
+    ],
+    daarna: "Antwoord gerust op deze mail, of spreek de trainer aan aan het veld.",
+    persoonlijk: `Deze link hoort bij ${v}: stuur hem niet door.`,
+  });
+}
+
+/** Naar de trainer: wat de ouders kozen. */
+export function maakKeuzeMail(m: {
+  voornaam: string;
+  naam: string;
+  aan: string;
+  ploeg: string;
+  ronde: string;
+  basis: string;
+  link: string;
+  moment: { op: string; waar: string } | null;
+  antwoord: string | null;
+  door: string | null;
+  duur: number;
+  lang: (op: string) => string;
+}) {
+  const wie = m.door ? `${m.door} (ouders van ${m.voornaam})` : `De ouders van ${m.voornaam}`;
+  const vast = gesprekVast(m, "De jeugdwerking van KWS Linkhout", "Spelersevaluatie");
+  if (m.moment)
+    return bouwMail({
+      ...vast,
+      koppen: { ondertitel: `${m.ronde} · ${m.ploeg}`, voorKnop: "De evaluatie van de speler:", stappen: "In je agenda", daarna: "Na het gesprek" },
+      onderwerp: `Afgesproken: gesprek over ${m.naam} op ${m.lang(m.moment.op)}`,
+      titel: `Gesprek over ${m.voornaam} staat vast`,
+      groet: m.aan ? `Dag ${m.aan},` : "Dag,",
+      intro: [`${wie} kozen een moment:`, `• ${m.lang(m.moment.op)} (ongeveer ${m.duur} minuten)`, `• ${m.moment.waar}`],
+      knoppen: [{ tekst: "Evaluatie openen", link: m.link }],
+      stappen: [
+        "In de bijlage zit een agenda-uitnodiging (gesprek.ics). Open ze om het gesprek in je agenda te zetten.",
+        "In het overzicht van je ploeg zie je bij elk gesprek wat er afgesproken is.",
+      ],
+      daarna: "Duid in de evaluatie aan dat het besproken is. De datum van het gesprek staat er al klaar.",
+      persoonlijk: "Kiezen de ouders later een ander moment, dan krijg je opnieuw een mail.",
+    });
+  return bouwMail({
+    ...vast,
+    koppen: { ondertitel: `${m.ronde} · ${m.ploeg}`, voorKnop: "Nieuwe momenten voorstellen:", stappen: "Wat nu?", daarna: "Liever bellen?" },
+    onderwerp: `Geen moment past voor het gesprek over ${m.naam}`,
+    titel: `Geen moment past voor ${m.voornaam}`,
+    groet: m.aan ? `Dag ${m.aan},` : "Dag,",
+    intro: [`${wie} lieten weten dat geen van de voorgestelde momenten past.`, ...(m.antwoord ? [`Ze schrijven: "${m.antwoord}"`] : [])],
+    knoppen: [{ tekst: "Andere momenten voorstellen", link: m.link }],
+    stappen: ["Open de evaluatie van de speler.", "Stel bij Gesprek nieuwe momenten voor. De ouders krijgen opnieuw een mail."],
+    daarna: "Je kan de ouders natuurlijk ook gewoon bellen en het moment samen afspreken.",
+    persoonlijk: "",
+  });
+}

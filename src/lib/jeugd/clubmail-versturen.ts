@@ -42,6 +42,8 @@ export async function mailsVanRonde(rondeId: string): Promise<MailRij[]> {
     .not("links", "cs", "{antwoord}")
     // De mail met het verslag ook niet: die is geen uitnodiging.
     .not("links", "cs", "{verslag}")
+    // De mails over een gesprek met de trainer ook niet.
+    .not("links", "cs", "{gesprek}")
     .order("aangemaakt")
     .range(0, 9999);
   if (error) throw new Error(`Mails: ${error.message}`);
