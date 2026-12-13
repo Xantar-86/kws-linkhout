@@ -69,8 +69,8 @@ export default function Privacy() {
             <li>De wedstrijden, uitslagen en het klassement van de ploeg, zoals de voetbalbond ze publiceert.</li>
           </ul>
           <p>
-            Een ouder ziet enkel zijn eigen kinderen, een speler enkel zichzelf. Notities van trainers, medische informatie en
-            aandachtspunten staan niet in Mijn KWS.
+            Een ouder ziet enkel zijn eigen kinderen, een speler enkel zichzelf. Notities van trainers staan niet in Mijn KWS. De
+            aandachtspunten (allergie, medisch) ziet enkel een ouder, niet de speler.
           </p>
         </Deel>
 
@@ -79,6 +79,13 @@ export default function Privacy() {
             <li>
               <strong>Gesprek met de jeugdcoördinator.</strong> Je berichten en de antwoorden van de club worden bewaard bij de speler.
               Enkel de jeugdcoördinatoren en het bestuur lezen ze, de trainer niet.
+            </li>
+            <li>
+              <strong>Aandachtspunten.</strong> Allergieën, medicatie, medische info en waar de trainers rekening mee moeten houden, met je
+              naam. Dat zijn medische gegevens: de club bewaart ze enkel als je daar uitdrukkelijk toestemming voor geeft, en noteert
+              wanneer je dat deed. De trainers van de ploeg, de jeugdcoördinatoren en het bestuur zien ze in het spelersdossier; enkel de
+              jeugdcoördinatoren en het bestuur kunnen ze daar aanpassen. Je kan ze altijd zelf aanpassen of wissen, en dan verdwijnt ook je
+              toestemming.
             </li>
             <li>
               <strong>Ongeval.</strong> Wat je invult (datum, wanneer en hoe het gebeurde, het letsel, je naam en e-mailadres en eventueel een telefoonnummer) en

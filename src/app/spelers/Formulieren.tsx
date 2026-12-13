@@ -2,6 +2,7 @@
 
 import { kopieer } from "@/lib/kopieer";
 import { useActionState, useState } from "react";
+import { AANDACHT, type AandachtWaarden } from "@/lib/jeugd/aandacht-velden";
 import {
   aandachtBewaren,
   aanmelden,
@@ -260,18 +261,15 @@ export function SyncKnop() {
   );
 }
 
-const AANDACHT = [
-  { naam: "allergie", label: "Allergieën en medicatie", hint: "Bv. allergisch voor noten of bijen, puffer of epipen bij zich" },
-  { naam: "medisch", label: "Medisch", hint: "Bv. astma, diabetes, epilepsie, blessure of operatie" },
-  { naam: "rekening", label: "Waar we rekening mee houden", hint: "Bv. bril, gehoor, concentratie, wie de speler ophaalt" },
-] as const;
-
 export function AandachtFormulier({
   spelerId,
   waarden,
+  magAanpassen,
 }: {
   spelerId: string;
-  waarden: { allergie: string | null; medisch: string | null; rekening: string | null } | null;
+  waarden: AandachtWaarden | null;
+  /** Trainers lezen enkel; de knop staat er alleen voor coördinator, bestuur en beheerder. */
+  magAanpassen: boolean;
 }) {
   const [staat, actie, bezig] = useActionState(aandachtBewaren, null);
   const leeg = !waarden || !(waarden.allergie || waarden.medisch || waarden.rekening);
@@ -297,11 +295,13 @@ export function AandachtFormulier({
           </dl>
         )}
         {staat?.ok && <Melding staat={staat} />}
-        <div>
-          <button type="button" className={knopLicht} onClick={() => setBijOpenen(staat)}>
-            {leeg ? "Invullen" : "Aanpassen"}
-          </button>
-        </div>
+        {magAanpassen && (
+          <div>
+            <button type="button" className={knopLicht} onClick={() => setBijOpenen(staat)}>
+              {leeg ? "Invullen" : "Aanpassen"}
+            </button>
+          </div>
+        )}
       </div>
     );
   }

@@ -293,12 +293,15 @@ export type Aandacht = {
   rekening: string | null;
   gewijzigd_door: string | null;
   gewijzigd: string;
+  /** Wanneer en door wie een ouder in Mijn KWS toestemming gaf. */
+  toestemming_op: string | null;
+  toestemming_door: string | null;
 };
 
 export async function aandacht(spelerId: string): Promise<Aandacht | null> {
   const { data } = await db()
     .from("jeugd_aandacht")
-    .select("allergie, medisch, rekening, gewijzigd_door, gewijzigd")
+    .select("allergie, medisch, rekening, gewijzigd_door, gewijzigd, toestemming_op, toestemming_door")
     .eq("speler_id", spelerId)
     .maybeSingle();
   return (data as Aandacht | null) ?? null;

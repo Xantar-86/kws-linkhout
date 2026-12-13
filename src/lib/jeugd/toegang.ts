@@ -167,6 +167,15 @@ export function magSpeler(g: Gebruiker, spelerPloegen: string[]): boolean {
   return spelerPloegen.some((p) => magPloeg(g, p));
 }
 
+/**
+ * Mag deze gebruiker de aandachtspunten aanpassen? De ouders vullen ze in via
+ * Mijn KWS; op de fiche enkel de jeugdcoördinator, het bestuur en de beheerder.
+ * Trainers lezen mee.
+ */
+export function magAandacht(g: Gebruiker, spelerPloegen: string[]): boolean {
+  return (g.beheerder || g.rol !== "trainer") && magSpeler(g, spelerPloegen);
+}
+
 export function wachtwoordOpslag(wachtwoord: string): string {
   const zout = nieuwZout();
   return `${zout}:${versleutel(wachtwoord, zout)}`;

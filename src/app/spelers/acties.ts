@@ -9,7 +9,7 @@ import {
   huidigeGebruiker,
   nieuweUitnodiging,
   uitnodigingsLink,
-  magSpeler,
+  magAandacht,
   vereisBeheerder,
   vereisGebruiker,
   wachtwoordKlopt,
@@ -20,6 +20,7 @@ import {
 } from "@/lib/jeugd/toegang";
 import { spondAanmelding, synchroniseer } from "@/lib/jeugd/spond";
 import { adressen, zetCoordinatorMail } from "@/lib/jeugd/vertrouwelijk";
+import { aandachtUitFormulier } from "@/lib/jeugd/aandacht-velden";
 
 export type Staat = { fout?: string; ok?: string; link?: string } | null;
 
@@ -179,15 +180,16 @@ export async function coordinatorMailBewaren(_vorige: Staat, form: FormData): Pr
 }
 
 // ---------------------------------------------------------------------------
-// Aandachtspunten op de fiche. Iedereen die de speler mag zien, mag ze aanpassen.
+// Aandachtspunten op de fiche. De ouders vullen ze in via Mijn KWS; hier past enkel
+// de jeugdcoördinator, het bestuur of de beheerder ze aan. Trainers lezen mee.
+// De toestemming van de ouder blijft staan: upsert raakt enkel de velden hieronder.
 
 export async function aandachtBewaren(_vorige: Staat, form: FormData): Promise<Staat> {
   const ik = await vereisGebruiker();
   const id = String(form.get("speler") ?? "");
   const { data: s } = await db().from("jeugd_spelers").select("ploegen").eq("id", id).maybeSingle();
-  if (!s || !magSpeler(ik, s.ploegen as string[])) return { fout: "Geen toegang tot deze speler." };
-  const tekst = (k: string) => String(form.get(k) ?? "").trim().slice(0, 2000) || null;
-  const velden = { allergie: tekst("allergie"), medisch: tekst("medisch"), rekening: tekst("rekening") };
+  if (!s || !magAandacht(ik, s.ploegen as string[])) return { fout: "Enkel de jeugdcoördinator of het bestuur kan de aandachtspunten aanpassen." };
+  const velden = aandachtUitFormulier(form);
   const { error } = Object.values(velden).some(Boolean)
     ? await db()
         .from("jeugd_aandacht")

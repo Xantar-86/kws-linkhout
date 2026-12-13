@@ -6,8 +6,8 @@ import type { MijnSpeler } from "./toegang";
 /**
  * Wat Mijn KWS van een speler toont. Bewust beperkt: enkel aanwezigheden, de
  * verslagen die de trainer vrijgaf en de toestemming voor beeldmateriaal.
- * Notities, aandachtspunten, medische info en het vertrouwelijke vak voor de
- * coördinator komen hier nooit.
+ * Notities en het vertrouwelijke vak voor de coördinator komen hier nooit. De
+ * aandachtspunten ziet enkel een ouder, omdat die ze zelf invult (zie de pagina).
  */
 
 export type Verslag = { ronde: Ronde; trainer: Evaluatie; eigen?: Evaluatie };

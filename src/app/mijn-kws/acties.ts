@@ -21,6 +21,8 @@ import { basisUrl } from "@/lib/jeugd/url";
 import { bewaarToestel, geldigToestel, verwijderToestel, wisAlleMeldingen, wisMelding } from "@/lib/mijn-kws/push";
 import { PER_DAG, TAKEN, aanmeldingenVandaag, bewaarVrijwilliger } from "@/lib/mijn-kws/vrijwilligers";
 import { revalidatePath } from "next/cache";
+import { db } from "@/lib/supabase";
+import { aandachtUitFormulier } from "@/lib/jeugd/aandacht-velden";
 
 export type Staat = { fout?: string; ok?: string; link?: string; limiet?: boolean } | null;
 
@@ -101,6 +103,35 @@ export async function berichtSturen(_vorige: Staat, form: FormData): Promise<Sta
   if (!r.ok) return { fout: r.bericht };
   revalidatePath(`/mijn-kws/speler/${m.speler.id}`);
   return { ok: r.bericht };
+}
+
+/**
+ * De aandachtspunten (allergie, medisch, waar we rekening mee houden), ingevuld door
+ * een ouder. Gezondheidsgegevens: enkel bewaren met uitdrukkelijke toestemming.
+ * Alles leegmaken wist de rij, en daarmee ook de toestemming.
+ */
+export async function aandachtInvullen(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisAccount();
+  const m = await mijnSpeler(ik, String(form.get("speler") ?? ""));
+  if (!m || m.rol !== "ouder") return { fout: "Enkel een ouder kan de aandachtspunten invullen." };
+  const id = m.speler.id;
+  const velden = aandachtUitFormulier(form);
+  const naam = String(form.get("naam") ?? "").trim().slice(0, 80);
+  const iets = Object.values(velden).some(Boolean);
+  if (iets && naam.length < 2) return { fout: "Vul je naam in." };
+  if (iets && form.get("toestemming") !== "ja")
+    return { fout: "Zonder je toestemming kan de club dit niet bewaren. Wil je alles wissen? Maak dan de velden leeg." };
+  const nu = new Date().toISOString();
+  const { error } = iets
+    ? await db()
+        .from("jeugd_aandacht")
+        .upsert({ speler_id: id, ...velden, gewijzigd_door: `${naam} (ouder)`, gewijzigd: nu, toestemming_op: nu, toestemming_door: naam })
+    : await db().from("jeugd_aandacht").delete().eq("speler_id", id);
+  if (error) return { fout: "Bewaren lukte niet. Probeer het later opnieuw." };
+  revalidatePath(`/mijn-kws/speler/${id}`);
+  revalidatePath(`/spelers/speler/${id}`);
+  revalidatePath("/spelers/ploeg/[id]", "page");
+  return { ok: iets ? "Bewaard. De trainers en de jeugdcoördinator zien het nu bij de speler." : "Gewist." };
 }
 
 /** Aanbieden als vrijwilliger, voor een evenement of in het algemeen. */

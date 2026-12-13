@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { magSpeler, vereisGebruiker } from "@/lib/jeugd/toegang";
+import { magAandacht, magSpeler, vereisGebruiker } from "@/lib/jeugd/toegang";
 import {
   aandacht as leesAandacht,
   aanwezigheid,
@@ -222,8 +222,20 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
             titel="Aandachtspunten"
             rechts={aandacht ? <span className="text-xs text-inkt-600">{aandacht.gewijzigd_door}, {tijdstip(aandacht.gewijzigd)}</span> : undefined}
           >
-            <AandachtFormulier spelerId={s.id} waarden={aandacht} />
-            <p className="text-xs text-inkt-600">Enkel zichtbaar voor wie toegang heeft tot de ploeg. Vul alleen in wat de ouders zelf meegaven.</p>
+            <AandachtFormulier spelerId={s.id} waarden={aandacht} magAanpassen={magAandacht(ik, s.ploegen)} />
+            {aandacht?.toestemming_op ? (
+              <p className="text-xs text-inkt-600">
+                Toestemming van {aandacht.toestemming_door ?? "een ouder"} via Mijn KWS op {datumKort(aandacht.toestemming_op)}.
+              </p>
+            ) : (
+              aandacht && <p className="text-xs text-amber-800">Nog geen toestemming van de ouders via Mijn KWS.</p>
+            )}
+            <p className="text-xs text-inkt-600">
+              De ouders vullen dit zelf in via Mijn KWS. {magAandacht(ik, s.ploegen)
+                ? "Pas enkel aan wat de ouders zelf meegaven."
+                : "Enkel de jeugdcoördinator of het bestuur kan het aanpassen."}{" "}
+              Zichtbaar voor wie toegang heeft tot de ploeg.
+            </p>
           </Kaart>
 
           <Kaart titel="Notities en blessures">

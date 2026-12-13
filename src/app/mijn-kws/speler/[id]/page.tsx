@@ -6,7 +6,7 @@ import { mijnSpeler, vereisAccount } from "@/lib/mijn-kws/toegang";
 import { isNieuw, overzicht } from "@/lib/mijn-kws/gegevens";
 import { krachtGekoppeld } from "@/lib/mijn-kws/kracht";
 import { stabiliteitAdres } from "@/lib/mijn-kws/tegels";
-import { aanwezigheid, periodes, positieVan, recenteActiviteiten, rugnummerVan, siteFoto, stafVanPloeg } from "@/lib/jeugd/gegevens";
+import { aandacht as leesAandacht, aanwezigheid, periodes, positieVan, recenteActiviteiten, rugnummerVan, siteFoto, stafVanPloeg } from "@/lib/jeugd/gegevens";
 import { instellingen, profielVan } from "@/lib/jeugd/evaluatie";
 import { Verslag } from "@/components/jeugd/Verslag";
 import { Evolutie, Vergelijking, domeinScores } from "@/components/jeugd/Grafieken";
@@ -27,6 +27,7 @@ import { laatsteAfspraak } from "@/lib/jeugd/afspraak";
 import { gekozenMoment, momentLang, nuInBelgie } from "@/lib/jeugd/afspraak-tekst";
 import { MomentKiezen } from "@/components/jeugd/Afspraak";
 import { afspraakKiezen } from "@/app/spelers/afspraak-acties";
+import { AandachtInvullen } from "../../Aandacht";
 
 const STATUS: Record<string, { tekst: string; kleur: string }> = {
   komt: { tekst: "Aanwezig", kleur: "bg-emerald-50 text-emerald-800" },
@@ -46,7 +47,7 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
   if (!m) notFound();
   const s = m.speler;
   const lijst = periodes();
-  const [o, perPeriode, recent, staf, wedstrijden, gesprekken, ongevallen, afspraak] = await Promise.all([
+  const [o, perPeriode, recent, staf, wedstrijden, gesprekken, ongevallen, afspraak, aandacht] = await Promise.all([
     overzicht(m),
     Promise.all(lijst.map((p) => aanwezigheid(p.van, p.tot, [s.id]).then((x) => x.get(s.id)))),
     recenteActiviteiten(s.id, 10),
@@ -55,6 +56,8 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
     gesprekkenVan(m),
     ongevallenVan(s.id),
     laatsteAfspraak(s.id),
+    // De aandachtspunten zijn gezondheidsgegevens: enkel voor de ouders, niet voor de speler.
+    m.rol === "ouder" ? leesAandacht(s.id) : Promise.resolve(null),
   ]);
   // Het gesprek met de trainer: tonen tot een dag na het afgesproken moment.
   const afgesproken = afspraak ? gekozenMoment(afspraak) : null;
@@ -242,6 +245,22 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
               {o.toestemming ? "Opnieuw invullen" : "Formulier invullen"}
             </Link>
           </Blok>
+
+          {m.rol === "ouder" && (
+            <section id="aandacht" className="scroll-mt-24">
+              <Blok
+                titel="Aandachtspunten"
+                rechts={aandacht ? <span className="text-xs text-inkt-600">{aandacht.gewijzigd_door}, {datumKort(aandacht.gewijzigd)}</span> : undefined}
+              >
+                <AandachtInvullen
+                  spelerId={s.id}
+                  voornaam={s.voornaam}
+                  waarden={aandacht}
+                  naam={mijnNaam}
+                />
+              </Blok>
+            </section>
+          )}
 
           <MutualiteitBlok speler={s} />
 
