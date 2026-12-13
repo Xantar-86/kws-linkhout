@@ -35,12 +35,22 @@ export default async function Keepers() {
     : { data: [] };
   const namen = new Map(((data ?? []) as { id: string; voornaam: string; achternaam: string }[]).map((s) => [s.id, s]));
 
-  const perPloeg = standen.map((s) => {
-    const keepers = [...s.perSpeler.entries()]
-      .filter(([id]) => isKeeper(s.ronde, id) && namen.has(id))
+  // Per ronde, niet per ploeg: een ronde voor twee ploegen (bv. U16-U17 en U17)
+  // heeft dezelfde keepers, die staan dan samen in een kader.
+  const perRonde = new Map<string, { ronde: (typeof standen)[number]["ronde"]; ploegen: string[]; perSpeler: (typeof standen)[number]["perSpeler"] }>();
+  for (const s of standen) {
+    const x = perRonde.get(s.ronde.id) ?? { ronde: s.ronde, ploegen: [] as string[], perSpeler: new Map() };
+    x.ploegen.push(s.ploeg.kort);
+    for (const [id, v] of s.perSpeler) x.perSpeler.set(id, v);
+    perRonde.set(s.ronde.id, x);
+  }
+  const perPloeg = [...perRonde.values()].map((x) => {
+    const keepers = [...x.perSpeler.entries()]
+      .filter(([id]) => isKeeper(x.ronde, id) && namen.has(id))
       .map(([id, v]) => ({ s: namen.get(id)!, kt: status(v.keeperstrainer), trainer: status(v.trainer) }))
       .sort((a, b) => a.s.voornaam.localeCompare(b.s.voornaam, "nl"));
-    return { ...s, keepers };
+    const naam = x.ploegen.length > 1 ? `${x.ploegen.slice(0, -1).join(", ")} en ${x.ploegen.at(-1)}` : x.ploegen[0];
+    return { ronde: x.ronde, naam, keepers };
   });
   const metKeepers = perPloeg.filter((p) => p.keepers.length);
   const zonder = perPloeg.filter((p) => !p.keepers.length);
@@ -74,8 +84,8 @@ export default async function Keepers() {
         <div className="grid gap-4 lg:grid-cols-2">
           {metKeepers.map((p) => (
             <Kaart
-              key={`${p.ronde.id}|${p.ploeg.id}`}
-              titel={p.ploeg.kort}
+              key={p.ronde.id}
+              titel={p.naam}
               rechts={
                 <span className="text-xs text-inkt-600">
                   {p.ronde.naam} · {isOpen(p.ronde) ? `open tot ${datumLang(p.ronde.open_tot)}` : p.ronde.open_tot < d ? "afgesloten" : "online"}
@@ -108,7 +118,7 @@ export default async function Keepers() {
 
       {zonder.length > 0 && (
         <p className="text-sm text-inkt-600">
-          Nog geen keeper aangeduid bij: {zonder.map((p) => p.ploeg.kort).join(", ")}. Dat doet de trainer in de evaluatie van zijn ploeg.
+          Nog geen keeper aangeduid bij: {zonder.map((p) => p.naam).join(", ")}. Dat doet de trainer in de evaluatie van zijn ploeg.
         </p>
       )}
     </div>
