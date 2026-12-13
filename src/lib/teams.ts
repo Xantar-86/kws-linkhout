@@ -345,14 +345,14 @@ export const teams: Team[] = [
     trainingDays: ["Maandag", "Woensdag"],
     trainingTime: "18:00 - 19:15",
     trainingLocation: "KWS",
-    coach: "Franky Forier",
+    coach: "Frankie Forier",
     spelersGroep: "U12",
     image: "/images/teams/U12-2026-2027.jpg",
     calendarUrl: "#",
     standingsUrl: "#",
     description:
       "De U12 speelt 8 tegen 8 in 2-Gewestelijk, telt twaalf spelers en traint op maandag en " +
-      "woensdag van 18 tot 19.15 uur in Linkhout, met Franky Forier als trainer. Passen in de loop " +
+      "woensdag van 18 tot 19.15 uur in Linkhout, met Frankie Forier als trainer. Passen in de loop " +
       "van een medespeler, de kaats en het spel in over- en ondertal staan centraal.",
     calendarIframe: "https://www.rbfa.be/nl/club/1595/ploeg/385195/kalender",
     standingsIframe: "https://www.rbfa.be/nl/club/1595/ploeg/385195/overzicht"
