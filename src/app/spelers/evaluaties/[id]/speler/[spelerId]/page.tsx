@@ -42,6 +42,7 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
   if (!tr || !tr.ploeg_id || !magPloeg(ik, tr.ploeg_id)) notFound();
   const sp = mijn.find((e) => e.rol === "speler");
   const ou = mijn.find((e) => e.rol === "ouders");
+  const kt = mijn.find((e) => e.rol === "keeperstrainer");
   const inst = instellingen(r);
   const profiel = profielVan(tr, r);
 
@@ -189,6 +190,22 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
           {tr.ingediend && sp?.ingediend && (
             <Kaart titel="Trainer naast speler">
               <Vergelijking trainer={tr.antwoorden} speler={sp.antwoorden} inst={inst} />
+            </Kaart>
+          )}
+          {profiel.keeper && profiel.u >= KEEPER_VANAF && (
+            <Kaart
+              titel="Keeperstrainer"
+              rechts={
+                <span className="text-xs text-inkt-600">
+                  {kt?.ingediend ? `afgewerkt${kt.ingevuld_door ? ` door ${kt.ingevuld_door}` : ""}` : kt && kt.ingevuld_door ? "bezig" : "nog niet ingevuld"}
+                </span>
+              }
+            >
+              {kt?.ingediend ? (
+                <Verslag rol="trainer" profiel={profielVan(kt, r)} inst={inst} a={kt.antwoorden} />
+              ) : (
+                <p className="text-sm text-inkt-600">De keeperstrainer vult dezelfde vragen in vanuit de keeperstraining. Zijn evaluatie verschijnt hier zodra hij ze afwerkt.</p>
+              )}
             </Kaart>
           )}
           <Kaart titel="Aanwezig dit seizoen" rechts={<span className="text-xs text-inkt-600">volgens Spond</span>}>

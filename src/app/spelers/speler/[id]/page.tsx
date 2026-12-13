@@ -95,7 +95,7 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
   const actieveBlessure = notities.find((n) => n.soort === "blessure" && (!n.tot || n.tot >= nu));
 
   // Evaluaties: alleen rondes waar al iets in staat.
-  const metInhoud = evals.filter((x) => x.trainer?.ingediend || x.speler?.ingediend || x.ouders?.ingediend);
+  const metInhoud = evals.filter((x) => x.trainer?.ingediend || x.speler?.ingediend || x.ouders?.ingediend || x.keeperstrainer?.ingediend);
   const punten = metInhoud.map((x) => ({
     ronde: x.ronde.naam,
     trainer: x.trainer?.ingediend ? domeinScores(x.trainer.antwoorden) : {},
@@ -452,7 +452,9 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
                     <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2">
                       <span className="font-semibold">{x.ronde.naam}</span>
                       <span className="text-xs text-inkt-600">
-                        {[x.trainer?.ingediend && "trainer", x.speler?.ingediend && "speler", x.ouders?.ingediend && "ouders"].filter(Boolean).join(", ")}
+                        {[x.trainer?.ingediend && "trainer", x.keeperstrainer?.ingediend && "keeperstrainer", x.speler?.ingediend && "speler", x.ouders?.ingediend && "ouders"]
+                          .filter(Boolean)
+                          .join(", ")}
                         {x.trainer?.besproken_op && <> · besproken {datumKort(x.trainer.besproken_op)}</>}
                       </span>
                       {x.trainer && (
@@ -479,6 +481,14 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
                           inst={inst}
                           trainerNaam={x.trainer?.ingevuld_door}
                         />
+                      )}
+                      {x.keeperstrainer?.ingediend && (
+                        <div className="grid gap-2">
+                          <h4 className="font-display text-base font-bold uppercase">
+                            Keeperstrainer{x.keeperstrainer.ingevuld_door ? `: ${x.keeperstrainer.ingevuld_door}` : ""}
+                          </h4>
+                          <Verslag rol="trainer" profiel={profielVan(x.keeperstrainer, x.ronde)} inst={inst} a={x.keeperstrainer.antwoorden} />
+                        </div>
                       )}
                       {x.ouders?.ingediend && (
                         <div className="grid gap-2">

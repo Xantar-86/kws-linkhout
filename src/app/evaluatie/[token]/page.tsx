@@ -29,7 +29,7 @@ function datum(d: string): string {
 export default async function EvaluatieViaLink({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const e = await evaluatieVanToken(token);
-  if (!e || e.rol === "trainer") notFound();
+  if (!e || (e.rol !== "speler" && e.rol !== "ouders")) notFound();
   const [r, { data: s }, { data: ploeg }] = await Promise.all([
     leesRonde(e.ronde_id),
     db().from("jeugd_spelers").select("voornaam, achternaam").eq("id", e.speler_id).maybeSingle(),

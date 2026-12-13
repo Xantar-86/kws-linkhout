@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { huidigeGebruiker } from "@/lib/jeugd/toegang";
+import { huidigeGebruiker, magKeepers } from "@/lib/jeugd/toegang";
 import { aantalOpen, leestVertrouwelijk } from "@/lib/jeugd/vertrouwelijk";
 import { afmelden } from "./acties";
 import { AutoVernieuwen } from "./AutoVernieuwen";
@@ -38,6 +38,7 @@ export default async function SpelersLayout({ children }: { children: React.Reac
               <Link href="/spelers" className="text-white/80 hover:text-white">Ploegen</Link>
               <Link href="/spelers/trainer" className="text-white/80 hover:text-white">Trainer</Link>
               <Link href="/spelers/evaluaties" className="text-white/80 hover:text-white">Evaluaties</Link>
+              {magKeepers(ik) && <Link href="/spelers/keepers" className="text-white/80 hover:text-white">Keepers</Link>}
               <Link href="/spelers/toestemmingen" className="text-white/80 hover:text-white">Toestemmingen</Link>
               {coordinator && (
                 <Link href="/spelers/coordinator" className="flex items-center gap-1.5 text-white/80 hover:text-white">

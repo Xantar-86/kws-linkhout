@@ -11,7 +11,9 @@
  *
  * Keepers (vanaf U8) krijgen hun eigen evaluatie: keeperstechniek en
  * keepersspel in plaats van techniek en tactiek van een veldspeler. Fysiek en
- * mentaal zijn voor iedereen gelijk. De trainer duidt de keepers per ronde aan.
+ * mentaal zijn voor iedereen gelijk (fysiek met een extra vraag voor keepers).
+ * De trainer duidt de keepers per ronde aan. De keeperstrainer vult voor elke
+ * keeper dezelfde vragen in als de trainer, als aparte evaluatie.
  *
  * Leeftijd: groepen (jong U6-U9, midden U10-U12, oud U13-U17) en waar nodig
  * een ondergrens per vraag (`vanaf`, bv. kopspel pas vanaf U15).
@@ -103,7 +105,9 @@ export const SCORES: Rubriek[] = [
       { id: "g7", soort: "score", tekst: "Voetenwerk en meevoetballen", ik: "Ik speel goed mee met mijn voeten", groepen: A },
       { id: "g2", soort: "score", tekst: "Positiekeuze en uitkomen", ik: "Ik sta goed opgesteld en kom op het juiste moment uit", groepen: M },
       { id: "g5", soort: "score", tekst: "1-tegen-1 tegen een aanvaller", ik: "Ik blijf rustig en maak me groot in een 1-tegen-1", groepen: M },
-      { id: "g4", soort: "score", tekst: "Uittrap en uitworp", ik: "Mijn uittrap en uitworp komen goed aan", groepen: M },
+      // g4 was tot december 2026 "Uittrap en uitworp"; op vraag van de keeperstrainer gesplitst.
+      { id: "g4", soort: "score", tekst: "Uittrap", ik: "Mijn uittrap komt goed aan", groepen: M },
+      { id: "g11", soort: "score", tekst: "Uitworp", ik: "Mijn uitworp komt goed aan", groepen: M },
       { id: "g6", soort: "score", tekst: "Hoge ballen en voorzetten", ik: "Ik pak hoge ballen en voorzetten", groepen: O },
     ],
   },
@@ -148,6 +152,14 @@ export const SCORES: Rubriek[] = [
       { id: "f2", soort: "score", tekst: "Uithouding en wendbaarheid", ik: "Ik hou het lang vol en draai snel", groepen: M },
       { id: "f3a", soort: "score", tekst: "Coördinatie", ik: "Ik beweeg vlot en mijn lichaam doet wat ik wil", groepen: M },
       { id: "f3b", soort: "score", tekst: "Duelkracht", ik: "Ik win mijn duels", groepen: M },
+      {
+        id: "g12",
+        soort: "score",
+        tekst: "Snel rechtstaan na een redding en reageren op de tweede bal",
+        ik: "Na een redding sta ik snel recht en ben ik klaar voor de tweede bal",
+        groepen: A,
+        voor: "keeper",
+      },
       { id: "l1", soort: "score", tekst: "Leefstijl: slaap, voeding en rust voor een wedstrijd", ik: "Ik slaap genoeg, eet gezond en rust voor een wedstrijd", groepen: O },
     ],
   },
@@ -550,7 +562,7 @@ export type Antwoorden = {
 };
 
 /** Oude spelersantwoorden (s1, s2, ...) omzetten naar de gedeelde ids. */
-export function metNieuweIds(rol: EvalRol, a: Antwoorden | null | undefined): Antwoorden {
+export function metNieuweIds(rol: string, a: Antwoorden | null | undefined): Antwoorden {
   const x = a ?? {};
   if (rol !== "speler" || !x.scores) return x;
   const scores: Record<string, number> = {};

@@ -6,13 +6,14 @@ import { after } from "next/server";
 import { MELDINGEN, meldOverSpeler } from "@/lib/mijn-kws/push";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
-import { magPloeg, magSpeler, vereisGebruiker, type Gebruiker } from "@/lib/jeugd/toegang";
+import { magKeepers, magPloeg, magSpeler, vereisGebruiker, type Gebruiker } from "@/lib/jeugd/toegang";
 import {
   evaluatie,
   evaluatieVanSpeler,
   evaluatieVanToken,
   gesprekVoor,
   instellingen,
+  isKeeper,
   isOpen,
   profielVan,
   ronde as leesRonde,
@@ -255,6 +256,48 @@ export async function trainerBewaren(_vorige: Staat, form: FormData): Promise<St
   return { ok: indienen ? "Afgewerkt en bewaard." : "Tussentijds bewaard." };
 }
 
+/**
+ * De keeperstrainer bewaart zijn evaluatie van een keeper: dezelfde vragen als
+ * de trainer. Hij mag elke keeper doen, ook buiten zijn eigen ploegen.
+ */
+export async function keeperstrainerBewaren(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisGebruiker();
+  if (!magKeepers(ik)) return { fout: "Enkel de keeperstrainer vult de keepersevaluatie in." };
+  const e = await evaluatie(String(form.get("id") ?? ""));
+  if (!e || e.rol !== "keeperstrainer") return { fout: "Geen toegang tot deze evaluatie." };
+  const r = await leesRonde(e.ronde_id);
+  if (!r) return { fout: "Evaluatie niet gevonden." };
+  if (!isKeeper(r, e.speler_id)) return { fout: "Deze speler staat in deze ronde niet meer als keeper aangeduid." };
+  let ruw: unknown;
+  try {
+    ruw = JSON.parse(String(form.get("antwoorden") ?? "{}"));
+  } catch {
+    return { fout: "De antwoorden konden niet gelezen worden." };
+  }
+  const inst = instellingen(r);
+  const profiel = profielVan(e, r);
+  const antwoorden = schoonmaken("trainer", profiel, ruw, inst);
+  const indienen = form.get("indienen") === "1";
+  if (indienen) {
+    const mist = ontbrekend("trainer", profiel, antwoorden, inst);
+    if (mist.length) return { fout: `Nog ${mist.length} ${mist.length === 1 ? "score" : "scores"} open. Die zijn rood aangeduid.` };
+  }
+  const { error } = await db()
+    .from("jeugd_evaluaties")
+    .update({
+      antwoorden,
+      ingevuld_door: ik.naam,
+      ingediend: indienen ? new Date().toISOString() : e.ingediend,
+      bijgewerkt: new Date().toISOString(),
+    })
+    .eq("id", e.id);
+  if (error) return { fout: `Bewaren mislukt: ${error.message}` };
+  revalidatePath("/spelers/keepers", "layout");
+  revalidatePath(`/spelers/evaluaties/${e.ronde_id}`, "layout");
+  revalidatePath(`/spelers/speler/${e.speler_id}`);
+  return { ok: indienen ? "Afgewerkt en bewaard." : "Tussentijds bewaard." };
+}
+
 /** Na het gesprek met de speler: datum vastleggen en het verslag zichtbaar maken voor speler en ouders. */
 export async function besprokenZetten(_vorige: Staat, form: FormData): Promise<Staat> {
   const ik = await vereisGebruiker();
@@ -299,7 +342,7 @@ export async function besprokenZetten(_vorige: Staat, form: FormData): Promise<S
 
 export async function linkBewaren(_vorige: Staat, form: FormData): Promise<Staat> {
   const e = await evaluatieVanToken(String(form.get("token") ?? ""));
-  if (!e || e.rol === "trainer") return { fout: "Deze link is niet geldig." };
+  if (!e || (e.rol !== "speler" && e.rol !== "ouders")) return { fout: "Deze link is niet geldig." };
   const r = await leesRonde(e.ronde_id);
   if (!r || !isOpen(r)) return { fout: "Deze evaluatie is afgesloten. Neem contact op met de trainer." };
   let ruw: unknown;

@@ -99,12 +99,13 @@ export async function gebruikerToevoegen(_vorige: Staat, form: FormData): Promis
   const rol = String(form.get("rol") ?? "") as Rol;
   const ploegen = form.getAll("ploegen").map(String);
   const beheerder = form.get("beheerder") === "on";
+  const keeperstrainer = form.get("keeperstrainer") === "on";
   if (!naam || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { fout: "Vul een naam en een geldig e-mailadres in." };
   if (!ROLLEN.includes(rol)) return { fout: "Kies een rol." };
   if (rol !== "bestuur" && ploegen.length === 0) return { fout: "Vink minstens één ploeg aan." };
   const { data, error } = await db()
     .from("jeugd_gebruikers")
-    .insert({ naam, email, rol, ploegen: rol === "bestuur" ? [] : ploegen, beheerder })
+    .insert({ naam, email, rol, ploegen: rol === "bestuur" ? [] : ploegen, beheerder, keeperstrainer })
     .select("id")
     .single();
   if (error) {
@@ -121,11 +122,12 @@ export async function gebruikerAanpassen(_vorige: Staat, form: FormData): Promis
   const rol = String(form.get("rol") ?? "") as Rol;
   const ploegen = form.getAll("ploegen").map(String);
   const beheerder = form.get("beheerder") === "on";
+  const keeperstrainer = form.get("keeperstrainer") === "on";
   if (!ROLLEN.includes(rol)) return { fout: "Kies een rol." };
   if (id === ik.id && !beheerder) return { fout: "Je kunt jezelf geen beheerder af maken." };
   const { error } = await db()
     .from("jeugd_gebruikers")
-    .update({ rol, ploegen: rol === "bestuur" ? [] : ploegen, beheerder })
+    .update({ rol, ploegen: rol === "bestuur" ? [] : ploegen, beheerder, keeperstrainer })
     .eq("id", id);
   if (error) return { fout: `Bewaren mislukt: ${error.message}` };
   revalidatePath("/spelers/beheer");

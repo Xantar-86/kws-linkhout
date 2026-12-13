@@ -18,6 +18,7 @@ import { db } from "@/lib/supabase";
  *   coordinator  ziet de ploegen die de beheerder aanvinkt
  *   trainer      ziet de ploegen die de beheerder aanvinkt
  * "beheerder" staat daar los van: die mag ook accounts beheren.
+ * "keeperstrainer" ook: die evalueert alle keepers, van welke ploeg ook.
  *
  * De sessie is een ondertekend koekje (JEUGD_GEHEIM). Bij elke pagina lezen
  * we het account opnieuw, dus wie verwijderd wordt of een nieuwe link krijgt,
@@ -32,6 +33,8 @@ export type Gebruiker = {
   rol: Rol;
   ploegen: string[];
   beheerder: boolean;
+  /** Keeperstrainer: evalueert alle keepers, los van zijn ploegen. */
+  keeperstrainer: boolean;
   sessie_versie: number;
 };
 
@@ -111,7 +114,7 @@ export async function huidigeBeheerder(): Promise<Gebruiker | null> {
   if (Number(tot) < Date.now()) return null;
   const { data } = await db()
     .from("jeugd_gebruikers")
-    .select("id, naam, email, rol, ploegen, beheerder, sessie_versie")
+    .select("id, naam, email, rol, ploegen, beheerder, keeperstrainer, sessie_versie")
     .eq("id", id)
     .maybeSingle();
   if (!data || !data.beheerder || data.sessie_versie !== Number(versie)) return null;
@@ -129,7 +132,7 @@ export async function huidigeGebruiker(): Promise<Gebruiker | null> {
   if (Number(tot) < Date.now()) return null;
   const { data } = await db()
     .from("jeugd_gebruikers")
-    .select("id, naam, email, rol, ploegen, beheerder, sessie_versie")
+    .select("id, naam, email, rol, ploegen, beheerder, keeperstrainer, sessie_versie")
     .eq("id", id)
     .maybeSingle();
   if (!data || data.sessie_versie !== Number(versie)) return null;
@@ -174,6 +177,14 @@ export function magSpeler(g: Gebruiker, spelerPloegen: string[]): boolean {
  */
 export function magAandacht(g: Gebruiker, spelerPloegen: string[]): boolean {
   return (g.beheerder || g.rol !== "trainer") && magSpeler(g, spelerPloegen);
+}
+
+/**
+ * Mag deze gebruiker de keepersevaluaties invullen (tab Keepers)? De
+ * keeperstrainer, en de beheerder om mee te kijken en te helpen.
+ */
+export function magKeepers(g: Gebruiker): boolean {
+  return g.keeperstrainer || g.beheerder;
 }
 
 export function wachtwoordOpslag(wachtwoord: string): string {

@@ -151,6 +151,10 @@ export function ToevoegFormulier({ ploegen, voorstel }: { ploegen: PloegKeuze[];
         </fieldset>
       )}
       <label className="flex items-center gap-2 text-sm text-inkt-800">
+        <input type="checkbox" name="keeperstrainer" className="accent-primary-700" />
+        Keeperstrainer: evalueert alle keepers (tab Keepers)
+      </label>
+      <label className="flex items-center gap-2 text-sm text-inkt-800">
         <input type="checkbox" name="beheerder" className="accent-primary-700" />
         Mag ook accounts beheren
       </label>
@@ -166,7 +170,7 @@ export function AanpasFormulier({
   gebruiker,
   ploegen,
 }: {
-  gebruiker: { id: string; rol: string; ploegen: string[]; beheerder: boolean };
+  gebruiker: { id: string; rol: string; ploegen: string[]; beheerder: boolean; keeperstrainer: boolean };
   ploegen: PloegKeuze[];
 }) {
   const [staat, actie, bezig] = useActionState(gebruikerAanpassen, null);
@@ -181,6 +185,10 @@ export function AanpasFormulier({
           <PloegVinkjes ploegen={ploegen} gekozen={gebruiker.ploegen} />
         </fieldset>
       )}
+      <label className="flex items-center gap-2 text-sm text-inkt-800">
+        <input type="checkbox" name="keeperstrainer" defaultChecked={gebruiker.keeperstrainer} className="accent-primary-700" />
+        Keeperstrainer: evalueert alle keepers (tab Keepers)
+      </label>
       <label className="flex items-center gap-2 text-sm text-inkt-800">
         <input type="checkbox" name="beheerder" defaultChecked={gebruiker.beheerder} className="accent-primary-700" />
         Mag ook accounts beheren (beheerder)

@@ -13,6 +13,7 @@ type Rij = {
   rol: "bestuur" | "coordinator" | "trainer";
   ploegen: string[];
   beheerder: boolean;
+  keeperstrainer: boolean;
   wachtwoord: string | null;
   uitnodiging_tot: string | null;
   laatst_aangemeld: string | null;
@@ -71,7 +72,7 @@ export default async function Beheer({ searchParams }: { searchParams: Promise<{
   const [ploegen, sync, gebruikers, staf, adres, open] = await Promise.all([
     leesPloegen(),
     laatsteSync(),
-    db().from("jeugd_gebruikers").select("id, naam, email, rol, ploegen, beheerder, wachtwoord, uitnodiging_tot, laatst_aangemeld").order("naam"),
+    db().from("jeugd_gebruikers").select("id, naam, email, rol, ploegen, beheerder, keeperstrainer, wachtwoord, uitnodiging_tot, laatst_aangemeld").order("naam"),
     db().from("jeugd_staf").select("id, naam, email, rollen, ploegen").order("naam"),
     coordinatorMail(),
     aantalOpen(ik),
@@ -134,6 +135,7 @@ export default async function Beheer({ searchParams }: { searchParams: Promise<{
                                 <span className="flex flex-wrap items-center gap-2">
                                   <span className="font-semibold">{g.naam}</span>
                                   {g.beheerder && <span className="rounded-md bg-inkt-900 px-2 py-0.5 text-[11px] font-medium text-white">Beheerder</span>}
+                                  {g.keeperstrainer && <span className="rounded-md bg-emerald-700 px-2 py-0.5 text-[11px] font-medium text-white">Keeperstrainer</span>}
                                   {g.id === ik.id && <span className="rounded-md bg-zand-100 px-2 py-0.5 text-[11px] font-medium text-inkt-700">jij</span>}
                                 </span>
                                 <span className="truncate text-xs text-inkt-600">

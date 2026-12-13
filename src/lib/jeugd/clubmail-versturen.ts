@@ -69,7 +69,7 @@ export async function planVoorPloeg(r: Ronde, ploegId: string, ploegKort: string
   const verstuurd = new Set(al.filter((m) => m.status !== "fout").map((m) => `${m.speler_id}|${m.adres}`));
   const perSpeler = new Map<string, { speler?: string; ouders?: string; groep?: string }>();
   for (const e of evals) {
-    if (e.rol === "trainer" || !e.token) continue;
+    if ((e.rol !== "speler" && e.rol !== "ouders") || !e.token) continue;
     const x = perSpeler.get(e.speler_id) ?? {};
     x[e.rol] = `${basis}/evaluatie/${e.token}`;
     x.groep = e.groep;

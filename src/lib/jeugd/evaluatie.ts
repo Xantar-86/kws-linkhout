@@ -51,7 +51,8 @@ export type Evaluatie = {
   id: string;
   ronde_id: string;
   speler_id: string;
-  rol: EvalRol;
+  /** keeperstrainer: dezelfde vragen als de trainer, ingevuld door de keeperstrainer. */
+  rol: EvalRol | "keeperstrainer";
   ploeg_id: string | null;
   groep: Groep;
   /** De U van de ploeg toen de evaluatie aangemaakt werd. */
@@ -144,6 +145,41 @@ export async function zorgVoorEvaluaties(r: Ronde, enkelPloeg?: string): Promise
   }
 }
 
+/**
+ * De evaluatie van de keeperstrainer voor deze keeper, aangemaakt bij de eerste
+ * keer openen. Ploeg, groep en U komen van de evaluatie van de trainer.
+ */
+export async function keeperstrainerEvaluatie(r: Ronde, spelerId: string): Promise<Evaluatie | null> {
+  const al = await evaluatieVanSpeler(r.id, spelerId, "keeperstrainer");
+  if (al) return al;
+  if (!isKeeper(r, spelerId)) return null;
+  let tr = await evaluatieVanSpeler(r.id, spelerId, "trainer");
+  if (!tr) {
+    await zorgVoorEvaluaties(r);
+    tr = await evaluatieVanSpeler(r.id, spelerId, "trainer");
+  }
+  if (!tr) return null;
+  // De nieuwe rij meteen teruggeven: dezelfde leesvraag opnieuw stellen geeft
+  // binnen hetzelfde paginaverzoek het onthouden (lege) antwoord terug.
+  const { data, error } = await db()
+    .from("jeugd_evaluaties")
+    .insert({ ronde_id: r.id, speler_id: spelerId, rol: "keeperstrainer", ploeg_id: tr.ploeg_id, groep: tr.groep, u: tr.u, token: null })
+    .select(EVAL_VELDEN)
+    .maybeSingle();
+  if (data) return rij(data);
+  // Tegelijk aangemaakt door een ander verzoek: met een andere vraag opnieuw lezen.
+  if (error?.code !== "23505") fout(error, "Keepersevaluatie aanmaken");
+  const { data: bestaand, error: e2 } = await db()
+    .from("jeugd_evaluaties")
+    .select(EVAL_VELDEN)
+    .eq("speler_id", spelerId)
+    .eq("ronde_id", r.id)
+    .eq("rol", "keeperstrainer")
+    .limit(1);
+  fout(e2, "Keepersevaluatie");
+  return bestaand?.[0] ? rij(bestaand[0]) : null;
+}
+
 export async function evaluatiesVanRonde(rondeId: string, ploegId?: string): Promise<Evaluatie[]> {
   let q = db().from("jeugd_evaluaties").select(EVAL_VELDEN).eq("ronde_id", rondeId);
   if (ploegId) q = q.eq("ploeg_id", ploegId);
@@ -159,7 +195,7 @@ export async function evaluatie(id: string): Promise<Evaluatie | null> {
   return data ? rij(data) : null;
 }
 
-export async function evaluatieVanSpeler(rondeId: string, spelerId: string, rol: EvalRol): Promise<Evaluatie | null> {
+export async function evaluatieVanSpeler(rondeId: string, spelerId: string, rol: Evaluatie["rol"]): Promise<Evaluatie | null> {
   const { data, error } = await db()
     .from("jeugd_evaluaties")
     .select(EVAL_VELDEN)
@@ -179,7 +215,9 @@ export async function evaluatieVanToken(token: string): Promise<Evaluatie | null
 }
 
 /** Alle evaluaties van een speler, met hun ronde, oudste ronde eerst. */
-export async function evaluatiesVanSpeler(spelerId: string): Promise<{ ronde: Ronde; trainer?: Evaluatie; speler?: Evaluatie; ouders?: Evaluatie }[]> {
+export async function evaluatiesVanSpeler(
+  spelerId: string,
+): Promise<{ ronde: Ronde; trainer?: Evaluatie; speler?: Evaluatie; ouders?: Evaluatie; keeperstrainer?: Evaluatie }[]> {
   const { data, error } = await db().from("jeugd_evaluaties").select(EVAL_VELDEN).eq("speler_id", spelerId);
   fout(error, "Evaluaties speler");
   const lijst = (data ?? []).map(rij);
@@ -191,7 +229,13 @@ export async function evaluatiesVanSpeler(spelerId: string): Promise<{ ronde: Ro
     .sort((a, b) => (a.verstuurd ?? a.aangemaakt).localeCompare(b.verstuurd ?? b.aangemaakt))
     .map((ronde) => {
       const v = lijst.filter((e) => e.ronde_id === ronde.id);
-      return { ronde, trainer: v.find((e) => e.rol === "trainer"), speler: v.find((e) => e.rol === "speler"), ouders: v.find((e) => e.rol === "ouders") };
+      return {
+        ronde,
+        trainer: v.find((e) => e.rol === "trainer"),
+        speler: v.find((e) => e.rol === "speler"),
+        ouders: v.find((e) => e.rol === "ouders"),
+        keeperstrainer: v.find((e) => e.rol === "keeperstrainer"),
+      };
     });
 }
 
