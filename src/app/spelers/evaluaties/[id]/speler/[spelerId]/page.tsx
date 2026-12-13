@@ -107,6 +107,20 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
 
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="grid content-start gap-5">
+          {ik.keeperstrainer && profiel.keeper && profiel.u >= KEEPER_VANAF && (
+            <div className="grid gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+              <p>
+                <strong>Je bent keeperstrainer.</strong> Dit is de evaluatie van de trainer van {kort.get(tr.ploeg_id)}. Je eigen evaluatie van{" "}
+                {s.voornaam} vul je in via Keepers.
+              </p>
+              <Link
+                href={`/spelers/keepers/${id}/${spelerId}`}
+                className="w-fit rounded-md bg-amber-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-amber-950"
+              >
+                Naar mijn keepersevaluatie van {s.voornaam}
+              </Link>
+            </div>
+          )}
           <EvaluatieFormulier
             key={`${tr.id}-${profiel.keeper ? "k" : "v"}`}
             rol="trainer"
