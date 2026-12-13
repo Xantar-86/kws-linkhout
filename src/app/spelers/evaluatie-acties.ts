@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { MELDINGEN, meldOverSpeler } from "@/lib/mijn-kws/push";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
-import { magKeepers, magPloeg, magSpeler, vereisGebruiker, type Gebruiker } from "@/lib/jeugd/toegang";
+import { magEvaluatieInvullen, magKeepers, magPloeg, magSpeler, vereisGebruiker, type Gebruiker } from "@/lib/jeugd/toegang";
 import {
   evaluatie,
   evaluatieVanSpeler,
@@ -225,6 +225,7 @@ export async function trainerBewaren(_vorige: Staat, form: FormData): Promise<St
   const ik = await vereisGebruiker();
   const e = await evaluatie(String(form.get("id") ?? ""));
   if (!e || e.rol !== "trainer" || !e.ploeg_id || !magPloeg(ik, e.ploeg_id)) return { fout: "Geen toegang tot deze evaluatie." };
+  if (!magEvaluatieInvullen(ik, e.ploeg_id)) return { fout: "Enkel de trainer van de ploeg vult deze evaluatie in. Bestuur en coördinator kijken mee." };
   let ruw: unknown;
   try {
     ruw = JSON.parse(String(form.get("antwoorden") ?? "{}"));

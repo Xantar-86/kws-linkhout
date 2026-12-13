@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { magPloeg } from "@/lib/jeugd/toegang";
+import { magEvaluatieInvullen, magPloeg } from "@/lib/jeugd/toegang";
 import { aanwezigheid, leeftijd, periodes, siteFoto, speler as leesSpeler } from "@/lib/jeugd/gegevens";
 import {
   evaluatiesVanRonde,
   gesprekVoor,
+  heeftIets,
   instellingen,
   isKeeper,
   profielVan,
@@ -67,6 +68,7 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
   const naam = `${s.voornaam} ${s.achternaam}`;
   const a = aanw.get(spelerId);
   const coordinatorZicht = ik.rol !== "trainer";
+  const invullen = magEvaluatieInvullen(ik, tr.ploeg_id);
   const modus = gesprekVoor(r, spelerId);
   const oudersGesprek = ou?.ingediend ? ou.antwoorden?.gesprek : undefined;
   const gesprekNodig = modus !== "kiezen" || Boolean(oudersGesprek?.wil);
@@ -121,18 +123,32 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
               </Link>
             </div>
           )}
-          <EvaluatieFormulier
-            key={`${tr.id}-${profiel.keeper ? "k" : "v"}`}
-            rol="trainer"
-            profiel={profiel}
-            inst={inst}
-            start={tr.antwoorden ?? {}}
-            verborgen={{ id: tr.id }}
-            actie={trainerBewaren}
-            vorigeWerkpunten={vorige}
-            ingediend={tr.ingediend}
-            knopTekst="Afwerken"
-          />
+          {invullen ? (
+            <EvaluatieFormulier
+              key={`${tr.id}-${profiel.keeper ? "k" : "v"}`}
+              rol="trainer"
+              profiel={profiel}
+              inst={inst}
+              start={tr.antwoorden ?? {}}
+              verborgen={{ id: tr.id }}
+              actie={trainerBewaren}
+              vorigeWerkpunten={vorige}
+              ingediend={tr.ingediend}
+              knopTekst="Afwerken"
+            />
+          ) : (
+            <Kaart
+              titel="Evaluatie van de trainer"
+              rechts={<span className="text-xs text-inkt-600">{tr.ingediend ? "afgewerkt" : heeftIets(tr) ? "bezig" : "nog niet ingevuld"}</span>}
+            >
+              <p className="text-sm text-inkt-700">Enkel de trainer van {kort.get(tr.ploeg_id)} vult deze evaluatie in. Jij kijkt mee.</p>
+              {heeftIets(tr) ? (
+                <Verslag rol="trainer" profiel={profiel} inst={inst} a={tr.antwoorden} />
+              ) : (
+                <p className="text-sm text-inkt-600">De trainer heeft nog niets ingevuld.</p>
+              )}
+            </Kaart>
+          )}
           {(tr.ingediend || modus !== "iedereen") && (
             <Kaart titel={gesprekNodig || gesprekOpen ? "Gesprek" : "Verslag delen"} id="gesprek">
               {modus !== "iedereen" && (

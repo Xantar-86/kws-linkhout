@@ -180,6 +180,15 @@ export function magAandacht(g: Gebruiker, spelerPloegen: string[]): boolean {
 }
 
 /**
+ * Mag deze gebruiker de evaluatie van de trainer invullen? Enkel een trainer
+ * van die ploeg. Bestuur en coördinator kijken mee maar vullen niet in; de
+ * keeperstrainer heeft zijn eigen evaluatie via Keepers.
+ */
+export function magEvaluatieInvullen(g: Gebruiker, ploegId: string): boolean {
+  return g.rol === "trainer" && g.ploegen.includes(ploegId);
+}
+
+/**
  * Mag deze gebruiker de keepersevaluaties invullen (tab Keepers)? De
  * keeperstrainer, en de beheerder om mee te kijken en te helpen.
  */

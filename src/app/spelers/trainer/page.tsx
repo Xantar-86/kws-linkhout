@@ -55,6 +55,8 @@ export default async function Trainer() {
     });
   const nogInTeVullen = lopend.reduce((n, l) => n + l.nogTeDoen.length, 0);
   const geblesseerd = (blessures ?? []).filter((b) => spelers.has(b.speler_id as string));
+  // Enkel trainers vullen de evaluatie in; bestuur en coördinator kijken mee.
+  const zelf = ik.rol === "trainer";
 
   return (
     <div className="grid gap-8">
@@ -65,7 +67,7 @@ export default async function Trainer() {
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <Tegel getal={gesprekOpen} label={gesprekOpen === 1 ? "gesprek te houden" : "gesprekken te houden"} nadruk={gesprekOpen > 0} href="#gesprekken" />
-        <Tegel getal={nogInTeVullen} label={nogInTeVullen === 1 ? "evaluatie nog in te vullen" : "evaluaties nog in te vullen"} href="#evaluaties" />
+        <Tegel getal={nogInTeVullen} label={`${nogInTeVullen === 1 ? "evaluatie" : "evaluaties"} nog in te vullen${zelf ? "" : " door de trainers"}`} href="#evaluaties" />
         <Tegel getal={geblesseerd.length} label={geblesseerd.length === 1 ? "speler geblesseerd" : "spelers geblesseerd"} href="#blessures" />
       </div>
 
@@ -77,7 +79,7 @@ export default async function Trainer() {
       <section id="evaluaties" className="grid scroll-mt-6 gap-4">
         <div className="grid gap-1">
           <h2 className="font-display text-2xl font-bold uppercase">Lopende evaluaties</h2>
-          <p className="max-w-3xl text-sm text-inkt-700">Per ploeg hoeveel trainer, spelers en ouders al invulden, en welke spelers jij nog moet doen.</p>
+          <p className="max-w-3xl text-sm text-inkt-700">Per ploeg hoeveel trainer, spelers en ouders al invulden, en welke spelers {zelf ? "jij" : "de trainer"} nog moet doen.</p>
         </div>
         {lopend.length === 0 ? (
           <p className="rounded-xl border border-zand-200 bg-white p-4 text-sm text-inkt-700">
@@ -98,7 +100,7 @@ export default async function Trainer() {
                 Open tot {datumLang(l.ronde.open_tot)} · trainer {l.trainer}/{l.totaal} · speler {l.speler}/{l.totaal} · ouders {l.ouders}/{l.totaal}
               </p>
               {l.nogTeDoen.length === 0 ? (
-                <p className="text-sm text-emerald-800">Je hebt iedereen ingevuld.</p>
+                <p className="text-sm text-emerald-800">{zelf ? "Je hebt" : "De trainer heeft"} iedereen ingevuld.</p>
               ) : (
                 <ul className="flex flex-wrap gap-2">
                   {l.nogTeDoen.map(({ s, bezig }) => (
