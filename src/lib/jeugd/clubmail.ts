@@ -49,7 +49,8 @@ function adres(e: string | null | undefined): string | null {
  *
  * De speler krijgt zijn link enkel zelf als hij zelf meedoet (vanaf U15, zie
  * lib/jeugd/zelf) en een eigen adres heeft. Anders gaat zijn link mee in de
- * mail naar de ouder, naast de link voor de ouders.
+ * mail naar de ouder, naast de link voor de ouders. Staat er geen ouder in
+ * Spond, dan gaat de link naar het adres van de speler, gericht aan de ouder.
  */
 export function planVoorSpeler(o: {
   spelerId: string;
@@ -82,7 +83,13 @@ export function planVoorSpeler(o: {
   };
   if (o.spelerLink) {
     if (eigen) voeg(eigen, o.voornaam, true, "speler", o.spelerLink);
-    else for (const [a, aan] of ouders) voeg(a, aan, false, "speler", o.spelerLink);
+    else if (ouders.size) for (const [a, aan] of ouders) voeg(a, aan, false, "speler", o.spelerLink);
+    else {
+      // Een jonge speler zonder ouder in Spond: zijn eigen adres is het enige dat we hebben (meestal
+      // dat van een ouder). De mail spreekt dan de ouder aan, niet de speler.
+      const enig = adres(o.email);
+      if (enig) voeg(enig, "", false, "speler", o.spelerLink);
+    }
   }
   if (o.oudersLink) for (const [a, aan] of ouders) voeg(a, aan, false, "ouders", o.oudersLink);
   const nodig = [...perAdres.values()];
