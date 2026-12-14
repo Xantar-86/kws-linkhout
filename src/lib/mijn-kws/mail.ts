@@ -42,27 +42,37 @@ export type LinkUitkomst =
  * nooit de host uit het verzoek, anders kan iemand een mail laten vertrekken
  * met een link naar een andere site.
  */
-async function basis(): Promise<string> {
+export async function basis(): Promise<string> {
   if (productie) return (process.env.PROFIEL_BASIS ?? "https://www.kwslinkhout.be").replace(/\/$/, "");
   const h = await headers();
   const host = h.get("host") ?? "localhost:3000";
   return `${host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https"}://${host}`;
 }
 
-async function limietVol(): Promise<boolean> {
-  if (!productie && process.env.PROFIEL_TEST_LIMIET === "1") return true;
+/** Hoeveel jeugdmails (evaluaties en /mijn-kws samen) er vandaag vertrokken. */
+export async function mailsVandaag(): Promise<number> {
   const { data, error } = await db().rpc("profiel_mails_vandaag_samen");
   if (error) throw new Error(`Mails vandaag: ${error.message}`);
-  return Number(data ?? 0) >= MAILS_PER_DAG;
+  return Number(data ?? 0);
 }
 
-export async function vraagLink(emailIn: string): Promise<LinkUitkomst> {
+async function limietVol(): Promise<boolean> {
+  if (!productie && process.env.PROFIEL_TEST_LIMIET === "1") return true;
+  return (await mailsVandaag()) >= MAILS_PER_DAG;
+}
+
+/**
+ * Met beheer (de beheerpagina in het spelersdossier) geldt het limiet per adres
+ * niet en hoort de beheerder het meteen als een adres niet in Spond staat. Het
+ * daglimiet van de club geldt wel.
+ */
+export async function vraagLink(emailIn: string, { beheer = false }: { beheer?: boolean } = {}): Promise<LinkUitkomst> {
   const email = normaal(emailIn);
   // Eerst het limiet, voor iedereen: zo zegt de melding niets over het adres.
   if (await limietVol()) return { soort: "limiet" };
   const spelers = await spelersVanAdres(email);
-  if (!spelers.length) return { soort: "verstuurd" };
-  if ((await linksVandaag(email)) >= PER_ADRES) return { soort: "verstuurd" };
+  if (!spelers.length) return beheer ? { soort: "fout", bericht: "Dit adres staat niet bij een actieve speler in Spond." } : { soort: "verstuurd" };
+  if (!beheer && (await linksVandaag(email)) >= PER_ADRES) return { soort: "verstuurd" };
 
   const code = await nieuweLink(email);
   const link = `${await basis()}/mijn-kws/wachtwoord?code=${code}`;

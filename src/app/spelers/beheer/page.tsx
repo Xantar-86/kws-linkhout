@@ -97,9 +97,14 @@ export default async function Beheer({ searchParams }: { searchParams: Promise<{
           <h1 className="font-display text-3xl font-bold uppercase">Beheer</h1>
           <p className="text-sm text-inkt-700">Wie toegang heeft tot het spelersdossier, de koppeling met Spond en de meldingen.</p>
         </div>
-        <a href="#nieuw" className="rounded-lg bg-primary-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-800">
-          Iemand toegang geven
-        </a>
+        <div className="flex flex-wrap gap-2">
+          <a href="/spelers/beheer/mijn-kws" className="rounded-lg border border-zand-300 bg-white px-4 py-2.5 text-sm font-semibold text-inkt-800 hover:border-inkt-600">
+            Mijn KWS: ouders en spelers
+          </a>
+          <a href="#nieuw" className="rounded-lg bg-primary-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-800">
+            Iemand toegang geven
+          </a>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

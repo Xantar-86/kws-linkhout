@@ -112,7 +112,7 @@ export async function vereisAccount(): Promise<Account> {
 // ---------------------------------------------------------------------------
 // Welke spelers bij een adres horen
 
-type PloegInfo = { id: string; kort: string; naam: string; volgorde: number };
+export type PloegInfo = { id: string; kort: string; naam: string; volgorde: number };
 
 async function actievePloegen(): Promise<Map<string, PloegInfo>> {
   const { data, error } = await db().from("jeugd_ploegen").select("id, kort, naam, volgorde").eq("actief", true);
@@ -125,6 +125,34 @@ function uVan(p: PloegInfo): number {
   return p.volgorde >= 90 ? 99 : p.volgorde;
 }
 
+/** De adressen van één speler: als ouder altijd, als speler enkel vanaf U15. */
+function adressenVan(s: Speler, zijn: PloegInfo[]): { ouder: string[]; speler: string[] } {
+  const ouder = s.ouders.map((o) => o.email).filter((e): e is string => Boolean(e)).map(normaal);
+  const eigen = [s.email, ...s.contacten.filter((c) => c.wie === "speler").map((c) => c.email)].filter((e): e is string => Boolean(e)).map(normaal);
+  return { ouder, speler: uVan(zijn[0]) >= ZELF_VANAF_U ? eigen : [] };
+}
+
+/** Wie zelf speelt eerst, daarna de kinderen van jong naar oud. */
+function sorteer(lijst: MijnSpeler[]): MijnSpeler[] {
+  return lijst.sort((a, b) => (a.rol === b.rol ? a.ploegen[0].volgorde - b.ploegen[0].volgorde : a.rol === "speler" ? -1 : 1));
+}
+
+/** Alle actieve spelers met hun ploegen, gesorteerd van jong naar oud. */
+async function actieveSpelers(): Promise<{ speler: Speler; ploegen: PloegInfo[] }[]> {
+  const [ploegen, { data, error }] = await Promise.all([
+    actievePloegen(),
+    db().from("jeugd_spelers").select(SPELER_VELDEN).eq("actief", true).range(0, 4999),
+  ]);
+  if (error) throw new Error(`Spelers: ${error.message}`);
+  const uit: { speler: Speler; ploegen: PloegInfo[] }[] = [];
+  for (const rij of data ?? []) {
+    const s = metContacten(rij);
+    const zijn = s.ploegen.map((p) => ploegen.get(p)).filter((p): p is PloegInfo => Boolean(p)).sort((a, b) => a.volgorde - b.volgorde);
+    if (zijn.length) uit.push({ speler: s, ploegen: zijn });
+  }
+  return uit;
+}
+
 /**
  * Alle actieve spelers waarbij dit adres hoort. Als ouder altijd; als speler
  * enkel wanneer de jongste ploeg van de speler U15 of ouder is.
@@ -132,24 +160,38 @@ function uVan(p: PloegInfo): number {
 export async function spelersVanAdres(email: string): Promise<MijnSpeler[]> {
   const adres = normaal(email);
   if (!geldigAdres(adres)) return [];
-  const [ploegen, { data, error }] = await Promise.all([
-    actievePloegen(),
-    db().from("jeugd_spelers").select(SPELER_VELDEN).eq("actief", true).range(0, 4999),
-  ]);
-  if (error) throw new Error(`Spelers: ${error.message}`);
   const uit: MijnSpeler[] = [];
-  for (const rij of data ?? []) {
-    const s = metContacten(rij);
-    const zijn = s.ploegen.map((p) => ploegen.get(p)).filter((p): p is PloegInfo => Boolean(p)).sort((a, b) => a.volgorde - b.volgorde);
-    if (!zijn.length) continue;
-    const alsOuder = s.ouders.some((o) => o.email && normaal(o.email) === adres);
-    const eigen = [s.email, ...s.contacten.filter((c) => c.wie === "speler").map((c) => c.email)].filter((e): e is string => Boolean(e)).map(normaal);
-    const alsSpeler = eigen.includes(adres) && uVan(zijn[0]) >= ZELF_VANAF_U;
-    if (alsOuder) uit.push({ speler: s, rol: "ouder", ploegen: zijn });
-    else if (alsSpeler) uit.push({ speler: s, rol: "speler", ploegen: zijn });
+  for (const { speler, ploegen } of await actieveSpelers()) {
+    const a = adressenVan(speler, ploegen);
+    if (a.ouder.includes(adres)) uit.push({ speler, rol: "ouder", ploegen });
+    else if (a.speler.includes(adres)) uit.push({ speler, rol: "speler", ploegen });
   }
-  // Wie zelf speelt eerst, daarna de kinderen van jong naar oud.
-  return uit.sort((a, b) => (a.rol === b.rol ? a.ploegen[0].volgorde - b.ploegen[0].volgorde : a.rol === "speler" ? -1 : 1));
+  return sorteer(uit);
+}
+
+/**
+ * Voor de beheerpagina: elk adres uit Spond met de spelers die het ziet, met
+ * dezelfde regels als spelersVanAdres. Daarnaast alle actieve spelers, ook die
+ * zonder adres.
+ */
+export async function alleAdressen(): Promise<{ adressen: Map<string, MijnSpeler[]>; spelers: { speler: Speler; ploegen: PloegInfo[] }[] }> {
+  const uit = new Map<string, MijnSpeler[]>();
+  const spelers = await actieveSpelers();
+  for (const { speler, ploegen } of spelers) {
+    const a = adressenVan(speler, ploegen);
+    const ouders = new Set(a.ouder.filter(geldigAdres));
+    const rollen: [string, Rol][] = [
+      ...[...ouders].map((e): [string, Rol] => [e, "ouder"]),
+      ...[...new Set(a.speler.filter(geldigAdres))].filter((e) => !ouders.has(e)).map((e): [string, Rol] => [e, "speler"]),
+    ];
+    for (const [e, rol] of rollen) {
+      const lijst = uit.get(e) ?? [];
+      lijst.push({ speler, rol, ploegen });
+      uit.set(e, lijst);
+    }
+  }
+  for (const lijst of uit.values()) sorteer(lijst);
+  return { adressen: uit, spelers };
 }
 
 /** Eén speler van dit account, of null als het account die speler niet mag zien. */

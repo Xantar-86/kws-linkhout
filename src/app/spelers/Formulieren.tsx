@@ -23,7 +23,7 @@ const knop =
 const knopLicht =
   "inline-flex items-center justify-center rounded-lg border border-zand-300 bg-white px-3 py-2 text-sm font-medium text-inkt-800 hover:border-inkt-600 disabled:opacity-60";
 
-function Melding({ staat }: { staat: Staat }) {
+export function Melding({ staat }: { staat: Staat }) {
   const [gekopieerd, setGekopieerd] = useState<boolean | null>(null);
   if (!staat) return null;
   if (staat.fout) return <p className="rounded-lg bg-primary-50 px-3 py-2 text-sm text-primary-800">{staat.fout}</p>;
