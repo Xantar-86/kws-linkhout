@@ -6,6 +6,7 @@ import { SPELER_VELDEN, metContacten, type Speler } from "./gegevens";
 import { evaluatiesVanRonde, gesprekVoor, zorgVoorEvaluaties, type Ronde } from "./evaluatie";
 import { groepVanPloeg } from "./vragen";
 import { isDemo } from "./demo";
+import { doetZelfMee, jongsteU } from "./zelf";
 import { CLUB_ADRES, MAILS_PER_DAG, maakClubMail, planVoorSpeler, type ClubMailContext, type ClubMailPlan } from "./clubmail";
 
 /**
@@ -60,11 +61,16 @@ export type PloegPlan = { mails: ClubMailPlan[]; zonderAdres: string[]; spelers:
 
 /** Welke mails een ploeg nog nodig heeft. */
 export async function planVoorPloeg(r: Ronde, ploegId: string, ploegKort: string | undefined, basis: string, al: MailRij[]): Promise<PloegPlan> {
-  const [evals, { data, error }] = await Promise.all([
+  const [evals, { data, error }, { data: ploegRijen, error: ploegFout }] = await Promise.all([
     evaluatiesVanRonde(r.id, ploegId),
     db().from("jeugd_spelers").select(SPELER_VELDEN).contains("ploegen", [ploegId]).range(0, 4999),
+    db().from("jeugd_ploegen").select("id, volgorde").eq("actief", true),
   ]);
   if (error) throw new Error(`Spelers: ${error.message}`);
+  if (ploegFout) throw new Error(`Ploegen: ${ploegFout.message}`);
+  const volgorde = new Map((ploegRijen ?? []).map((p) => [p.id as string, p.volgorde as number]));
+  // Zelfde regel als Mijn KWS: de jongste actieve ploeg van de speler bepaalt of hij zelf meedoet.
+  const zelf = (s: Speler) => doetZelfMee(jongsteU(s.ploegen.map((p) => volgorde.get(p)).filter((v): v is number => v !== undefined)));
   const spelers = new Map((data ?? []).map((rij) => { const s = metContacten(rij); return [s.id, s] as const; }));
   const verstuurd = new Set(al.filter((m) => m.status !== "fout").map((m) => `${m.speler_id}|${m.adres}`));
   const perSpeler = new Map<string, { speler?: string; ouders?: string; groep?: string }>();
@@ -84,6 +90,7 @@ export async function planVoorPloeg(r: Ronde, ploegId: string, ploegKort: string
       spelerId: sid,
       voornaam: s.voornaam,
       email: s.email,
+      zelf: zelf(s),
       ouders: s.ouders.map((o) => ({ naam: o.naam || "ouder", email: o.email })),
       groep: (l.groep as ClubMailPlan["groep"]) ?? groepVanPloeg(ploegKort),
       gesprek: gesprekVoor(r, sid),

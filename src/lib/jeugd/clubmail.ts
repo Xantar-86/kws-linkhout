@@ -46,11 +46,17 @@ function adres(e: string | null | undefined): string | null {
 /**
  * Welke mails een speler nodig heeft. Adressen die voor deze speler al een
  * mail kregen (of krijgen), worden overgeslagen.
+ *
+ * De speler krijgt zijn link enkel zelf als hij zelf meedoet (vanaf U15, zie
+ * lib/jeugd/zelf) en een eigen adres heeft. Anders gaat zijn link mee in de
+ * mail naar de ouder, naast de link voor de ouders.
  */
 export function planVoorSpeler(o: {
   spelerId: string;
   voornaam: string;
   email: string | null;
+  /** Doet de speler zelf mee (oud genoeg)? */
+  zelf: boolean;
   ouders: Persoon[];
   groep: Groep;
   gesprek: Gesprek;
@@ -58,7 +64,7 @@ export function planVoorSpeler(o: {
   oudersLink?: string;
   al: Set<string>;
 }): { mails: ClubMailPlan[]; zonderAdres: boolean } {
-  const eigen = adres(o.email);
+  const eigen = o.zelf ? adres(o.email) : null;
   const ouders = new Map<string, string>();
   for (const p of o.ouders) {
     const a = adres(p.email);

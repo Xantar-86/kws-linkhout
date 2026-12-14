@@ -90,7 +90,8 @@ function SpelerKaart({ m, o, w, antwoord }: { m: MijnSpeler; o: Overzicht; w: We
   const foto = siteFoto(s);
   const nr = rugnummerVan(s);
   const nieuw = o.verslagen.find(isNieuw);
-  const teDoen = o.open.filter((x) => !x.ingediend);
+  // Meekijken bij een speler die zelf invult, is geen taak voor de ouder.
+  const teDoen = o.open.filter((x) => !x.ingediend && !x.meekijken);
   return (
     <Link
       href={`/mijn-kws/speler/${s.id}`}

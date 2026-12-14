@@ -5,6 +5,7 @@ import { db } from "@/lib/supabase";
 import { SPELER_VELDEN, metContacten, type Speler } from "@/lib/jeugd/gegevens";
 import { isDemo } from "@/lib/jeugd/demo";
 import { wachtwoordKlopt, wachtwoordOpslag } from "@/lib/jeugd/toegang";
+import { doetZelfMee, jongsteU } from "@/lib/jeugd/zelf";
 
 /**
  * De spelersomgeving op /mijn-kws: voor ouders en (vanaf U15) de spelers zelf.
@@ -31,14 +32,20 @@ const KOEKJE = "kws_profiel";
 const PAD = "/mijn-kws";
 const DUUR_DAGEN = 90;
 const LINK_UREN = 48;
-/** Spelers vanaf deze U melden ook zelf aan. */
-export const ZELF_VANAF_U = 15;
+/** Spelers vanaf deze U melden ook zelf aan (zie lib/jeugd/zelf). */
+export { ZELF_VANAF_U } from "@/lib/jeugd/zelf";
 const MAX_MISLUKT = 5;
 const BLOK_MINUTEN = 15;
 
 export type Account = { id: string; email: string; sessie_versie: number; akkoord: boolean };
 export type Rol = "ouder" | "speler";
-export type MijnSpeler = { speler: Speler; rol: Rol; ploegen: { id: string; kort: string; naam: string; volgorde: number }[] };
+export type MijnSpeler = {
+  speler: Speler;
+  rol: Rol;
+  ploegen: { id: string; kort: string; naam: string; volgorde: number }[];
+  /** Doet de speler zelf mee (vanaf U15 en met een eigen adres)? Anders krijgen de ouders ook zijn evaluatie. */
+  zelf: boolean;
+};
 
 function sleutel(): string {
   const g = process.env.JEUGD_GEHEIM;
@@ -120,16 +127,11 @@ async function actievePloegen(): Promise<Map<string, PloegInfo>> {
   return new Map(((data ?? []) as PloegInfo[]).filter((p) => !isDemo(p.id)).map((p) => [p.id, p]));
 }
 
-/** De U van een ploeg uit de volgorde (U15 is 15); een ploeg zonder U telt als oud. */
-function uVan(p: PloegInfo): number {
-  return p.volgorde >= 90 ? 99 : p.volgorde;
-}
-
 /** De adressen van één speler: als ouder altijd, als speler enkel vanaf U15. */
 function adressenVan(s: Speler, zijn: PloegInfo[]): { ouder: string[]; speler: string[] } {
   const ouder = s.ouders.map((o) => o.email).filter((e): e is string => Boolean(e)).map(normaal);
   const eigen = [s.email, ...s.contacten.filter((c) => c.wie === "speler").map((c) => c.email)].filter((e): e is string => Boolean(e)).map(normaal);
-  return { ouder, speler: uVan(zijn[0]) >= ZELF_VANAF_U ? eigen : [] };
+  return { ouder, speler: doetZelfMee(jongsteU(zijn.map((p) => p.volgorde))) ? eigen : [] };
 }
 
 /** Wie zelf speelt eerst, daarna de kinderen van jong naar oud. */
@@ -163,8 +165,9 @@ export async function spelersVanAdres(email: string): Promise<MijnSpeler[]> {
   const uit: MijnSpeler[] = [];
   for (const { speler, ploegen } of await actieveSpelers()) {
     const a = adressenVan(speler, ploegen);
-    if (a.ouder.includes(adres)) uit.push({ speler, rol: "ouder", ploegen });
-    else if (a.speler.includes(adres)) uit.push({ speler, rol: "speler", ploegen });
+    const zelf = a.speler.some(geldigAdres);
+    if (a.ouder.includes(adres)) uit.push({ speler, rol: "ouder", ploegen, zelf });
+    else if (a.speler.includes(adres)) uit.push({ speler, rol: "speler", ploegen, zelf });
   }
   return sorteer(uit);
 }
@@ -184,9 +187,10 @@ export async function alleAdressen(): Promise<{ adressen: Map<string, MijnSpeler
       ...[...ouders].map((e): [string, Rol] => [e, "ouder"]),
       ...[...new Set(a.speler.filter(geldigAdres))].filter((e) => !ouders.has(e)).map((e): [string, Rol] => [e, "speler"]),
     ];
+    const zelf = a.speler.some(geldigAdres);
     for (const [e, rol] of rollen) {
       const lijst = uit.get(e) ?? [];
-      lijst.push({ speler, rol, ploegen });
+      lijst.push({ speler, rol, ploegen, zelf });
       uit.set(e, lijst);
     }
   }

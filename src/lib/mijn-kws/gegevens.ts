@@ -11,7 +11,11 @@ import type { MijnSpeler } from "./toegang";
  */
 
 export type Verslag = { ronde: Ronde; trainer: Evaluatie; eigen?: Evaluatie };
-export type OpenEvaluatie = { ronde: Ronde; href: string; ingediend: boolean };
+/**
+ * voor: de evaluatie van de speler, of de vragen voor de ouders.
+ * meekijken: een ouder bij de evaluatie van een speler die ze zelf invult (vanaf U15 met eigen adres).
+ */
+export type OpenEvaluatie = { ronde: Ronde; href: string; ingediend: boolean; voor: "speler" | "ouders"; meekijken: boolean };
 
 export type Overzicht = {
   seizoen: Aanwezigheid | undefined;
@@ -48,11 +52,18 @@ export async function overzicht(m: MijnSpeler): Promise<Overzicht> {
   for (const x of evals) {
     // Pas zichtbaar als de trainer het vrijgaf én de speler zijn eigen evaluatie doorstuurde.
     if (x.trainer?.ingediend && x.trainer.vrijgegeven && x.speler?.ingediend) verslagen.push({ ronde: x.ronde, trainer: x.trainer, eigen: x.speler });
-    const mijn = m.rol === "speler" ? x.speler : x.ouders;
-    if (!mijn?.token || x.ronde.status !== "verstuurd") continue;
-    const e = { ronde: x.ronde, href: `/evaluatie/${mijn.token}`, ingediend: Boolean(mijn.ingediend) };
-    if (isOpen(x.ronde)) open.push(e);
-    else if (e.ingediend) ingevuld.push(e);
+    if (x.ronde.status !== "verstuurd") continue;
+    // Een speler ziet enkel zijn eigen evaluatie. Een ouder ziet altijd beide: de vragen voor de
+    // ouders en de evaluatie van de speler. Vult de speler die zelf in (vanaf U15 met eigen adres),
+    // dan kijkt de ouder mee; anders vult de ouder ze samen met de speler in, net als in de mail.
+    const mijn: [OpenEvaluatie["voor"], Evaluatie | undefined][] = m.rol === "speler" ? [["speler", x.speler]] : [["speler", x.speler], ["ouders", x.ouders]];
+    for (const [voor, ev] of mijn) {
+      if (!ev?.token) continue;
+      const meekijken = m.rol === "ouder" && voor === "speler" && m.zelf;
+      const e = { ronde: x.ronde, href: `/evaluatie/${ev.token}`, ingediend: Boolean(ev.ingediend), voor, meekijken };
+      if (isOpen(x.ronde)) open.push(e);
+      else if (e.ingediend) ingevuld.push(e);
+    }
   }
   return {
     seizoen: aanw,

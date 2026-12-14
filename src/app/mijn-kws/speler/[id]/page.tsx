@@ -109,19 +109,28 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
         <div className="grid gap-3">
           {o.open.map((x) => (
             <Link
-              key={x.ronde.id}
+              key={`${x.ronde.id}-${x.voor}`}
               href={x.href}
-              className={`flex items-center gap-4 rounded-2xl p-5 shadow-blad transition hover:-translate-y-0.5 ${x.ingediend ? "border border-emerald-200 bg-emerald-50" : "bg-primary-700 text-white"}`}
+              className={`flex items-center gap-4 rounded-2xl p-5 shadow-blad transition hover:-translate-y-0.5 ${x.ingediend ? "border border-emerald-200 bg-emerald-50" : x.meekijken ? "border border-zand-200 bg-white" : "bg-primary-700 text-white"}`}
             >
-              {x.ingediend ? <CheckCircle2 className="h-8 w-8 shrink-0 text-emerald-700" /> : <ClipboardCheck className="h-8 w-8 shrink-0" />}
+              {x.ingediend ? <CheckCircle2 className="h-8 w-8 shrink-0 text-emerald-700" /> : <ClipboardCheck className={`h-8 w-8 shrink-0 ${x.meekijken ? "text-inkt-600" : ""}`} />}
               <span className="grid gap-0.5">
-                <span className="font-display text-lg font-bold uppercase">{x.ronde.naam}</span>
-                <span className={x.ingediend ? "text-sm text-emerald-900" : "text-sm text-white/85"}>
-                  {x.ingediend
+                <span className="font-display text-lg font-bold uppercase">
+                  {x.ronde.naam}
+                  {!jij && <> · {x.voor === "speler" ? `evaluatie van ${s.voornaam}` : "vragen voor de ouders"}</>}
+                </span>
+                <span className={x.ingediend ? "text-sm text-emerald-900" : x.meekijken ? "text-sm text-inkt-700" : "text-sm text-white/85"}>
+                  {x.meekijken
+                    ? x.ingediend
+                      ? `${s.voornaam} vulde deze zelf in. Je kunt meekijken.`
+                      : `${s.voornaam} vult deze zelf in, uiterlijk op ${datum(x.ronde.open_tot)}. Je kunt meekijken.`
+                    : x.ingediend
                     ? "Ingevuld, bedankt! Je kunt je antwoorden nog bekijken of aanpassen zolang de evaluatie open staat."
                     : jij
                       ? `Vul je evaluatie in, uiterlijk op ${datum(x.ronde.open_tot)}.`
-                      : `Vul de vragen voor de ouders in, uiterlijk op ${datum(x.ronde.open_tot)}.`}
+                      : x.voor === "speler"
+                        ? `Vul deze samen met ${s.voornaam} in, uiterlijk op ${datum(x.ronde.open_tot)}.`
+                        : `Vul de vragen voor de ouders in, uiterlijk op ${datum(x.ronde.open_tot)}.`}
                 </span>
               </span>
             </Link>
@@ -345,7 +354,7 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
           </p>
           <ul className="grid gap-2">
             {o.ingevuld.map((x) => (
-              <li key={x.ronde.id}>
+              <li key={`${x.ronde.id}-${x.voor}`}>
                 <Link
                   href={x.href}
                   className="flex items-center gap-3 rounded-xl border border-zand-200 px-4 py-3 transition hover:border-inkt-600"
@@ -353,7 +362,10 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
                   <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" />
                   <span className="grid gap-0.5">
                     <span className="font-display text-base font-bold uppercase leading-tight">{x.ronde.naam}</span>
-                    <span className="text-xs text-inkt-600">Afgesloten op {datum(x.ronde.open_tot)}</span>
+                    <span className="text-xs text-inkt-600">
+                      {!jij && <>{x.voor === "speler" ? `Evaluatie van ${s.voornaam}` : "Vragen voor de ouders"} · </>}
+                      Afgesloten op {datum(x.ronde.open_tot)}
+                    </span>
                   </span>
                   <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-inkt-600" />
                 </Link>
