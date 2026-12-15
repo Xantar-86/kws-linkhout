@@ -25,6 +25,7 @@ import { Balk, Kaart, Portret, tijdstip } from "../../../../Onderdelen";
 import { rondeVoorPagina } from "../../gedeeld";
 import { naamVanOuder } from "@/lib/jeugd/apart";
 import { afspraakVan } from "@/lib/jeugd/afspraak";
+import { bezetVan, blokkenVan } from "@/lib/jeugd/beschikbaarheid";
 import { gekozenMoment } from "@/lib/jeugd/afspraak-tekst";
 import { AfspraakStand, MomentenSchrappen, MomentenVoorstellen } from "@/components/jeugd/Afspraak";
 import { afspraakSchrappen, afspraakVoorstellen } from "../../../../afspraak-acties";
@@ -64,6 +65,8 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
     afspraakVan(id, spelerId),
   ]);
   const afgesproken = afspraak ? gekozenMoment(afspraak) : null;
+  // De agenda van wie voorstelt: vrije momenten om aan te vinken.
+  const [blokken, bezet] = await Promise.all([blokkenVan(ik.id), bezetVan(ik.id, afspraak?.id)]);
   const volgorde = namen
     .filter((x): x is NonNullable<typeof x> => Boolean(x))
     .sort((a, b) => `${a.voornaam} ${a.achternaam}`.localeCompare(`${b.voornaam} ${b.achternaam}`, "nl"));
@@ -195,6 +198,8 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
                     voornaam={s.voornaam}
                     vorige={afspraak ? { duur: afspraak.duur, uitleg: afspraak.uitleg, waar: afspraak.momenten[0]?.waar } : undefined}
                     open={!afspraak}
+                    blokken={blokken}
+                    bezet={bezet}
                   />
                   {afspraak && <MomentenSchrappen actie={afspraakSchrappen} ronde={id} speler={spelerId} />}
                 </div>

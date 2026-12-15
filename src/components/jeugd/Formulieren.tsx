@@ -828,6 +828,90 @@ export function PloegMailen({
   );
 }
 
+/**
+ * Herinnering voor wie de evaluatiemail kreeg en nog iets open heeft. Eerst
+ * het voorbeeld van elke mail, pas daarna versturen.
+ */
+export function HerinneringMailen({
+  actie,
+  ronde,
+  ploeg,
+  ploegNaam,
+  aantal,
+  netHerinnerd,
+  laatste,
+  vrij,
+}: {
+  actie: Actie;
+  ronde: string;
+  ploeg: string;
+  ploegNaam: string;
+  aantal: number;
+  netHerinnerd: number;
+  laatste: string | null;
+  vrij: number;
+}) {
+  const [staat, zetStaat] = useState<Staat>(null);
+  const [voorbeeld, zetVoorbeeld] = useState<MailVoorbeeld[] | null>(null);
+  const [bezig, start] = useTransition();
+  const stuur = (stap: "voorbeeld" | "verstuur") => {
+    const form = new FormData();
+    form.set("ronde", ronde);
+    form.set("ploeg", ploeg);
+    form.set("stap", stap);
+    start(async () => {
+      const uit = await actie(null, form);
+      if (stap === "voorbeeld" && uit?.voorbeeld?.length) {
+        zetStaat(null);
+        zetVoorbeeld(uit.voorbeeld);
+      } else {
+        zetVoorbeeld(null);
+        zetStaat(uit);
+      }
+    });
+  };
+  return (
+    <div className="grid gap-2 rounded-lg border border-zand-200 bg-white p-3">
+      <p className="text-sm text-inkt-800">
+        {aantal === 0 ? (
+          netHerinnerd ? (
+            <>
+              Nog {netHerinnerd} {netHerinnerd === 1 ? "adres heeft" : "adressen hebben"} iets open, maar {netHerinnerd === 1 ? "kreeg" : "kregen"} de laatste 20 uur al een
+              herinnering. Een volgende kan daarna.
+            </>
+          ) : (
+            <>Iedereen van {ploegNaam} die de mail kreeg, heeft alles verstuurd.</>
+          )
+        ) : (
+          <>
+            <strong>{aantal}</strong> {aantal === 1 ? "adres heeft" : "adressen hebben"} de evaluatie van de speler of de vragen voor de ouders nog niet verstuurd.
+            {netHerinnerd > 0 && <> {netHerinnerd} andere kregen de laatste 20 uur al een herinnering.</>}
+          </>
+        )}
+        {laatste && <span className="text-inkt-600"> Laatste herinnering: {laatste}.</span>}
+      </p>
+      {aantal > 0 &&
+        (aantal > vrij ? (
+          <p className="text-sm text-inkt-700">Vandaag zijn er nog maar {vrij} mails vrij: verstuur de herinnering morgen.</p>
+        ) : (
+          <button type="button" onClick={() => stuur("voorbeeld")} disabled={bezig} className={knopLicht + " w-fit"}>
+            {bezig && !voorbeeld ? "Even geduld..." : `Herinnering bekijken (${aantal})`}
+          </button>
+        ))}
+      <Melding staat={staat} />
+      {voorbeeld && (
+        <MailVoorbeeldVenster
+          mails={voorbeeld}
+          bezig={bezig}
+          onVerstuur={() => stuur("verstuur")}
+          onSluit={() => zetVoorbeeld(null)}
+          uitleg="Van: KWS Linkhout (info@kwslinkhout.be). Enkel met de links die nog open staan."
+        />
+      )}
+    </div>
+  );
+}
+
 /** Voorbeeld van de mails die de club verstuurt, al opgemaakt op de server. */
 export function ClubMailVoorbeeld({ mails }: { mails: { label: string; onderwerp: string; html: string }[] }) {
   const [keuze, setKeuze] = useState(0);

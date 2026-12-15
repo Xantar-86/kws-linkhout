@@ -24,11 +24,11 @@ import { CLUB_ADRES, MAILS_PER_DAG, maakClubMail, planVoorSpeler, type ClubMailC
 
 export type MailRij = { speler_id: string; adres: string; status: "wacht" | "verstuurd" | "fout"; aangemaakt: string; fout: string | null };
 
-function testAdres(): string | null {
+export function testAdres(): string | null {
   return process.env.EVALUATIE_MAIL_TEST?.trim() || null;
 }
 
-function afzender(): string {
+export function afzender(): string {
   return process.env.EVALUATIE_MAIL_FROM ?? `KWS Linkhout <${CLUB_ADRES}>`;
 }
 
@@ -45,6 +45,8 @@ export async function mailsVanRonde(rondeId: string): Promise<MailRij[]> {
     .not("links", "cs", "{verslag}")
     // De mails over een gesprek met de trainer ook niet.
     .not("links", "cs", "{gesprek}")
+    // En de herinneringen ook niet: die gaan naar wie de uitnodiging al kreeg.
+    .not("links", "cs", "{herinnering}")
     .order("aangemaakt")
     .range(0, 9999);
   if (error) throw new Error(`Mails: ${error.message}`);
@@ -154,60 +156,18 @@ export async function verstuurPloeg(o: {
     return { ok: false, bericht: `${o.ploegKort} heeft ${plan.mails.length} mails nodig, meer dan de ${MAILS_PER_DAG} per dag. Vraag Jochen om dit op te lossen.` };
   }
 
-  const rijen = plan.mails.map((m) => ({
-    id: randomUUID(),
-    ronde_id: o.r.id,
-    speler_id: m.spelerId,
-    ploeg_id: o.ploegId,
-    adres: test ? `test:${m.adres}` : m.adres,
-    links: Object.keys(m.links),
-    door: o.door,
-  }));
-  const { data: res, error } = await db().rpc("jeugd_mail_reserveer", { p_rijen: rijen, p_max: MAILS_PER_DAG });
-  if (error) return { ok: false, bericht: `Versturen mislukt: ${error.message}` };
-  const r0 = (Array.isArray(res) ? res[0] : res) as { ok: boolean; vandaag: number } | null;
-  if (!r0?.ok) {
-    const vrij = Math.max(0, MAILS_PER_DAG - (r0?.vandaag ?? MAILS_PER_DAG));
-    return {
-      ok: false,
-      bericht: `Niets verstuurd voor ${o.ploegKort}: deze ploeg heeft ${plan.mails.length} mails nodig en vandaag zijn er nog maar ${vrij} van de ${MAILS_PER_DAG} vrij. Alle mails van een ploeg vertrekken samen, dus probeer het morgen opnieuw. De teller begint elke nacht opnieuw (om 1 u, in de zomer om 2 u).`,
-    };
-  }
-
   const c: ClubMailContext = { ploeg: o.ploegKort, ronde: o.r.naam, tot: o.tot, basis: o.basis, vertrouwelijk: true };
-  const mails = plan.mails.map((m) => {
-    const x = maakClubMail(m, c);
-    return {
-      from: afzender(),
-      to: [test ?? m.adres],
-      reply_to: CLUB_ADRES,
-      subject: test ? `[TEST voor ${m.adres}] ${x.onderwerp}` : x.onderwerp,
-      html: x.html,
-      text: x.tekst,
-    };
+  const uit = await verstuurReeks({
+    rondeId: o.r.id,
+    ploegId: o.ploegId,
+    door: o.door,
+    soort: "evaluatie",
+    stukken: plan.mails.map((m) => ({ spelerId: m.spelerId, adres: m.adres, links: Object.keys(m.links), ...maakClubMail(m, c) })),
+    vol: (vrij) =>
+      `Niets verstuurd voor ${o.ploegKort}: deze ploeg heeft ${plan.mails.length} mails nodig en vandaag zijn er nog maar ${vrij} van de ${MAILS_PER_DAG} vrij. Alle mails van een ploeg vertrekken samen, dus probeer het morgen opnieuw. De teller begint elke nacht opnieuw (om 1 u, in de zomer om 2 u).`,
+    mislukt: (fout) => `Niets verstuurd voor ${o.ploegKort}: ${fout}`,
   });
-
-  const ids = rijen.map((r) => r.id);
-  try {
-    const antwoord = await fetch("https://api.resend.com/emails/batch", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${sleutel}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": `evaluatie-${ids[0]}`,
-      },
-      body: JSON.stringify(mails),
-    });
-    const json = (await antwoord.json().catch(() => null)) as { data?: { id: string }[]; message?: string } | null;
-    if (!antwoord.ok || !json?.data) throw new Error(json?.message ?? `Resend antwoordde ${antwoord.status}`);
-    await Promise.all(
-      ids.map((id, i) => db().from("jeugd_mails").update({ status: "verstuurd", resend_id: json.data![i]?.id ?? null }).eq("id", id)),
-    );
-  } catch (e) {
-    const fout = e instanceof Error ? e.message : String(e);
-    await db().from("jeugd_mails").update({ status: "fout", fout }).in("id", ids);
-    return { ok: false, bericht: `Niets verstuurd voor ${o.ploegKort}: ${fout}` };
-  }
+  if (!uit.ok) return uit;
 
   // Ook een melding op de gsm voor wie die in Mijn KWS aanzette.
   if (!test) {
@@ -221,4 +181,67 @@ export async function verstuurPloeg(o: {
     ok: true,
     bericht: `${plan.mails.length} ${plan.mails.length === 1 ? "mail" : "mails"} verstuurd voor ${o.ploegKort}${test ? ` (testmodus: alles naar ${test})` : ""}.${extra}`,
   };
+}
+
+/**
+ * Een reeks mails in één keer: eerst plaats reserveren binnen het daglimiet
+ * (jeugd_mail_reserveer, ook als twee mensen tegelijk drukken), dan alles
+ * samen via Resend. Lukt het versturen niet, dan staan de rijen op "fout".
+ * In testmodus gaat alles naar het testadres en krijgen de rijen "test:".
+ */
+export async function verstuurReeks(o: {
+  rondeId: string;
+  ploegId: string;
+  door: string;
+  /** Voor de Idempotency-Key van Resend. */
+  soort: string;
+  stukken: { spelerId: string; adres: string; links: string[]; onderwerp: string; html: string; tekst: string }[];
+  vol: (vrij: number) => string;
+  mislukt: (fout: string) => string;
+}): Promise<VerstuurResultaat> {
+  const sleutel = process.env.RESEND_API_KEY;
+  if (!sleutel) return { ok: false, bericht: "RESEND_API_KEY ontbreekt: er kan niets verstuurd worden." };
+  const test = testAdres();
+  const rijen = o.stukken.map((m) => ({
+    id: randomUUID(),
+    ronde_id: o.rondeId,
+    speler_id: m.spelerId,
+    ploeg_id: o.ploegId,
+    adres: test ? `test:${m.adres}` : m.adres,
+    links: m.links,
+    door: o.door,
+  }));
+  const { data: res, error } = await db().rpc("jeugd_mail_reserveer", { p_rijen: rijen, p_max: MAILS_PER_DAG });
+  if (error) return { ok: false, bericht: `Versturen mislukt: ${error.message}` };
+  const r0 = (Array.isArray(res) ? res[0] : res) as { ok: boolean; vandaag: number } | null;
+  if (!r0?.ok) return { ok: false, bericht: o.vol(Math.max(0, MAILS_PER_DAG - (r0?.vandaag ?? MAILS_PER_DAG))) };
+
+  const mails = o.stukken.map((m) => ({
+    from: afzender(),
+    to: [test ?? m.adres],
+    reply_to: CLUB_ADRES,
+    subject: test ? `[TEST voor ${m.adres}] ${m.onderwerp}` : m.onderwerp,
+    html: m.html,
+    text: m.tekst,
+  }));
+  const ids = rijen.map((r) => r.id);
+  try {
+    const antwoord = await fetch("https://api.resend.com/emails/batch", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${sleutel}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": `${o.soort}-${ids[0]}`,
+      },
+      body: JSON.stringify(mails),
+    });
+    const json = (await antwoord.json().catch(() => null)) as { data?: { id: string }[]; message?: string } | null;
+    if (!antwoord.ok || !json?.data) throw new Error(json?.message ?? `Resend antwoordde ${antwoord.status}`);
+    await Promise.all(ids.map((id, i) => db().from("jeugd_mails").update({ status: "verstuurd", resend_id: json.data![i]?.id ?? null }).eq("id", id)));
+  } catch (e) {
+    const fout = e instanceof Error ? e.message : String(e);
+    await db().from("jeugd_mails").update({ status: "fout", fout }).in("id", ids);
+    return { ok: false, bericht: o.mislukt(fout) };
+  }
+  return { ok: true, bericht: "" };
 }

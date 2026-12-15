@@ -409,3 +409,76 @@ export function maakKeuzeMail(m: {
     persoonlijk: "",
   });
 }
+
+// ---------------------------------------------------------------------------
+// Herinnering: de evaluatie van de speler of de vragen voor de ouders staan nog open
+
+export type HerinneringPlan = {
+  spelerId: string;
+  voornaam: string;
+  adres: string;
+  /** Voornaam voor de aanhef; leeg = "Dag,". */
+  aan: string;
+  naarSpeler: boolean;
+  groep: Groep;
+  /** Enkel de links die nog open staan. */
+  links: { speler?: string; ouders?: string };
+  apart: boolean;
+};
+
+/**
+ * De herinnering naar wie de evaluatiemail kreeg en nog iets moet invullen.
+ * Er staan enkel de links in die nog open staan; wat al verstuurd is, niet.
+ */
+export function maakHerinneringMail(m: HerinneringPlan, c: Omit<ClubMailContext, "vertrouwelijk">) {
+  const v = m.voornaam;
+  const basis = { ploeg: c.ploeg, ronde: c.ronde, tot: c.tot, basis: c.basis, naam: "De jeugdwerking van KWS Linkhout", functie: `Spelersevaluatie ${c.ploeg}` };
+  const stappen = ["Klik op de knop. Aanmelden is niet nodig.", "Al begonnen? Via dezelfde link vind je terug wat je bewaarde.", ...STAPPEN_EIND];
+  const nogNietVerstuurd = "Alles al ingevuld maar nog niet op Versturen geklikt? Open de link en klik onderaan op Versturen: pas dan komen de antwoorden bij de trainer.";
+
+  if (m.naarSpeler && m.groep !== "jong" && m.links.speler && !m.links.ouders) {
+    return bouwMail({
+      ...basis,
+      onderwerp: `Herinnering: jouw evaluatie bij KWS Linkhout (${c.ploeg})`,
+      titel: `Nog even invullen, ${v}?`,
+      groet: `Dag ${v},`,
+      intro: [
+        `Een vriendelijke herinnering: je evaluatie staat nog open. Je trainer is benieuwd hoe jij het zelf ziet. Invullen kan nog tot en met ${c.tot}.`,
+        "Het duurt maar een paar minuten, en er zijn geen goede of foute antwoorden.",
+      ],
+      knoppen: [{ tekst: "Mijn evaluatie invullen", link: m.links.speler }],
+      stappen,
+      daarna: nogNietVerstuurd,
+      persoonlijk: "Deze link is enkel voor jou: stuur hem niet door.",
+      vraag: "Vragen? Antwoord gewoon op deze mail of spreek je trainer aan op training.",
+    });
+  }
+
+  const beide = Boolean(m.links.speler && m.links.ouders);
+  const wat = beide
+    ? `de vragenlijst die ${v} zelf invult en de vragen voor de ouders staan nog open`
+    : m.links.speler
+      ? `de vragenlijst die ${v} zelf invult, staat nog open`
+      : `de vragen voor de ouders over ${v} staan nog open`;
+  const knoppen = [
+    ...(m.links.speler ? [{ label: beide ? `Voor ${v}` : undefined, tekst: `${v} vult zelf in`, link: m.links.speler }] : []),
+    ...(m.links.ouders ? [{ label: beide ? "Voor de ouders" : undefined, tekst: "Vragen voor de ouders invullen", link: m.links.ouders }] : []),
+  ];
+  return bouwMail({
+    ...basis,
+    onderwerp: `Herinnering: evaluatie van ${v} (${c.ploeg})`,
+    titel: `Nog even invullen voor ${v}?`,
+    groet: m.aan ? `Dag ${m.aan},` : "Dag,",
+    intro: [
+      `Een vriendelijke herinnering: ${wat}. Invullen kan nog tot en met ${c.tot}.`,
+      `Het duurt maar een paar minuten. De trainer legt de antwoorden naast de eigen evaluatie, en daar hebben ${v} en de trainer het meest aan als iedereen meedoet.`,
+      ...(m.apart && m.links.ouders ? ["Jullie vullen de vragen voor de ouders elk apart in: deze link is enkel voor jou."] : []),
+      ...(m.apart && m.links.speler ? [`De vragenlijst van ${v} vult ${v} maar één keer in, bij een van jullie.`] : []),
+    ],
+    knoppen,
+    stappen,
+    daarna: nogNietVerstuurd,
+    persoonlijk: `${knoppen.length > 1 ? "Deze links horen" : "Deze link hoort"} bij ${v}: stuur ${knoppen.length > 1 ? "ze" : "hem"} niet door.`,
+    vraag: "Vragen? Antwoord gewoon op deze mail of spreek de trainer aan aan het veld.",
+  });
+}

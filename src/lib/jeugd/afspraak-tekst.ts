@@ -53,6 +53,76 @@ export function gekozenMoment(a: { momenten: Moment[]; gekozen: number | null })
 }
 
 // ---------------------------------------------------------------------------
+// Beschikbaarheid van de trainer: blokken opdelen in momenten
+
+/** Een blok waarin de trainer tijd heeft voor gesprekken, bv. dinsdag 18u00 tot 20u00 in de kantine. */
+export type Blok = { id: string; datum: string; van: string; tot: string; waar: string };
+/** Een gesprek dat al vaststaat: daar kan geen ander gesprek meer. */
+export type Bezet = { op: string; duur: number };
+
+/** Minuten sinds 1970 voor een moment, zonder tijdzone (zoals alsDatum). */
+export function minuten(op: string): number {
+  return Date.parse(`${op}:00Z`) / 60000;
+}
+
+function alsOp(min: number): string {
+  return new Date(min * 60000).toISOString().slice(0, 16);
+}
+
+export function overlapt(a: Bezet, b: Bezet): boolean {
+  const a0 = minuten(a.op);
+  const b0 = minuten(b.op);
+  return a0 < b0 + b.duur && b0 < a0 + a.duur;
+}
+
+/**
+ * De vrije momenten in de blokken van de trainer: elk blok in stukken van de
+ * duur van het gesprek, zonder wat voorbij is en zonder wat overlapt met een
+ * gesprek dat al vaststaat.
+ */
+export function vrijeMomenten(blokken: Blok[], duur: number, bezet: Bezet[], nu = nuInBelgie()): Moment[] {
+  const uit = new Map<string, Moment>();
+  for (const b of blokken) {
+    const begin = minuten(`${b.datum}T${b.van.slice(0, 5)}`);
+    const einde = minuten(`${b.datum}T${b.tot.slice(0, 5)}`);
+    for (let t = begin; t + duur <= einde; t += duur) {
+      const op = alsOp(t);
+      if (op <= nu || uit.has(op)) continue;
+      if (bezet.some((x) => overlapt({ op, duur }, x))) continue;
+      uit.set(op, { op, waar: b.waar });
+    }
+  }
+  return [...uit.values()].sort((a, b) => a.op.localeCompare(b.op));
+}
+
+/** Wat we vooraf aanvinken: eerst het eerste moment van elke dag, dan de vroegste. */
+export function voorstelUitAgenda(vrij: Moment[], max = 3): Moment[] {
+  const gekozen: Moment[] = [];
+  const dagen = new Set<string>();
+  for (const m of vrij) {
+    if (gekozen.length >= max) break;
+    if (dagen.has(m.op.slice(0, 10))) continue;
+    dagen.add(m.op.slice(0, 10));
+    gekozen.push(m);
+  }
+  for (const m of vrij) {
+    if (gekozen.length >= max) break;
+    if (!gekozen.includes(m)) gekozen.push(m);
+  }
+  return gekozen.sort((a, b) => a.op.localeCompare(b.op));
+}
+
+/** "dinsdag 15 december" */
+export function dagLang(datum: string): string {
+  return alsDatum(`${datum}T12:00`).toLocaleDateString("nl-BE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+}
+
+/** "18u00" */
+export function uurKort(op: string): string {
+  return uur(op);
+}
+
+// ---------------------------------------------------------------------------
 // Agenda (iCalendar, RFC 5545)
 
 const TIJDZONE = [

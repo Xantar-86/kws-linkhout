@@ -24,16 +24,15 @@ import { KORT, standPerKanaal } from "@/lib/jeugd/toestemming";
 import { OngevallenBlok } from "../../OngevallenBlok";
 import { MutualiteitBlok } from "../../MutualiteitBlok";
 import { laatsteAfspraak } from "@/lib/jeugd/afspraak";
+import { bezetteKeuzes } from "@/lib/jeugd/beschikbaarheid";
 import { gekozenMoment, momentLang, nuInBelgie } from "@/lib/jeugd/afspraak-tekst";
 import { MomentKiezen } from "@/components/jeugd/Afspraak";
 import { afspraakKiezen } from "@/app/spelers/afspraak-acties";
-import { oudersApartAanzetten } from "../../acties";
-import { OudersApartKnop } from "../../OudersApart";
 import { AandachtInvullen } from "../../Aandacht";
 import { gesprekVan, zichtbaarVoor } from "@/lib/jeugd/trainerbericht";
 import { trainersVan } from "@/lib/jeugd/meldingen";
 import { TrainerGesprek } from "@/components/jeugd/TrainerGesprek";
-import { isApart, ouderAdressen } from "@/lib/jeugd/apart";
+import { isApart } from "@/lib/jeugd/apart";
 
 const STATUS: Record<string, { tekst: string; kleur: string }> = {
   komt: { tekst: "Aanwezig", kleur: "bg-emerald-50 text-emerald-800" },
@@ -69,6 +68,7 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
   ]);
   // Het gesprek met de trainer: tonen tot een dag na het afgesproken moment.
   const afgesproken = afspraak ? gekozenMoment(afspraak) : null;
+  const bezet = afspraak && m.rol === "ouder" ? await bezetteKeuzes(afspraak) : [];
   const gisteren = new Date(Date.parse(`${nuInBelgie()}:00Z`) - 864e5).toISOString().slice(0, 16);
   const toonAfspraak = afspraak && (!afgesproken || afgesproken.op > gisteren) && (m.rol === "ouder" || afgesproken);
   const mijnNaam = s.ouders.find((x) => x.email?.trim().toLowerCase() === ik.email)?.naam ?? "";
@@ -146,17 +146,10 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
         </div>
       )}
 
-      {m.rol === "ouder" && ouderAdressen(s).length >= 2 && (
-        <div className="rounded-2xl border border-zand-200 bg-white p-4">
-          {s.ouders_apart ? (
-            <p className="text-sm text-inkt-700">
-              Jullie vullen de vragen voor de ouders elk apart in. Wat jij invult en de berichten die je met de club uitwisselt, ziet de andere ouder
-              niet.
-            </p>
-          ) : (
-            <OudersApartKnop actie={oudersApartAanzetten} speler={s.id} voornaam={s.voornaam} />
-          )}
-        </div>
+      {m.rol === "ouder" && isApart(s) && (
+        <p className="rounded-2xl border border-zand-200 bg-white p-4 text-sm text-inkt-700">
+          Jullie vullen de vragen voor de ouders elk apart in. Wat jij invult en de berichten die je met de club uitwisselt, ziet de andere ouder niet.
+        </p>
       )}
 
       {toonAfspraak && afspraak && (
@@ -176,6 +169,7 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
                   trainer={afspraak.trainer_naam ?? "de trainer"}
                   door={afspraak.gekozen_door ?? mijnNaam}
                   agendaLink={`/mijn-kws/speler/${s.id}/agenda`}
+                  bezet={bezet}
                 />
               </div>
             ) : (

@@ -29,7 +29,8 @@ import { seizoenNaam } from "@/lib/jeugd/spond";
 import type { Staat } from "./acties";
 import { basisUrl } from "@/lib/jeugd/url";
 import { leestVertrouwelijk, meld, vertrouwelijkeTekst } from "@/lib/jeugd/vertrouwelijk";
-import { verstuurPloeg } from "@/lib/jeugd/clubmail-versturen";
+import { testAdres, verstuurPloeg } from "@/lib/jeugd/clubmail-versturen";
+import { herinneringMails, herinneringPlan, verstuurHerinneringen } from "@/lib/jeugd/herinnering";
 import { zetOudersApart } from "@/lib/jeugd/apart-zetten";
 import { naamVanOuder } from "@/lib/jeugd/apart";
 import { naVerslagStap } from "@/lib/jeugd/verslagmail";
@@ -534,7 +535,7 @@ export async function oudersApartZetten(_vorige: Staat, form: FormData): Promise
   const spelerId = String(form.get("speler") ?? "");
   const { data } = await db().from("jeugd_spelers").select("id, ploegen").eq("id", spelerId).maybeSingle();
   if (!data || !magSpeler(ik, data.ploegen as string[])) return { fout: "Geen toegang tot deze speler." };
-  const uit = await zetOudersApart({ spelerId, aan: form.get("aan") === "1", door: ik.naam, basis: await basisUrl(), meteenMailen: false });
+  const uit = await zetOudersApart({ spelerId, aan: form.get("aan") === "1", door: ik.naam });
   revalidatePath("/spelers", "layout");
   return uit.ok ? { ok: uit.bericht } : { fout: uit.bericht };
 }
@@ -693,6 +694,39 @@ export async function ploegMailen(_vorige: Staat, form: FormData): Promise<Staat
   const { data: p } = await db().from("jeugd_ploegen").select("kort").eq("id", ploegId).maybeSingle();
   const tot = datumLang(r.open_tot);
   const uit = await verstuurPloeg({ r, ploegId, ploegKort: (p?.kort as string) ?? "Ploeg", basis: await basisUrl(), tot, door: ik.naam });
+  revalidatePath(`/spelers/evaluaties/${r.id}`);
+  return uit.ok ? { ok: uit.bericht } : { fout: uit.bericht };
+}
+
+/**
+ * Herinnering voor wie de evaluatiemail kreeg en de evaluatie van de speler of
+ * de vragen voor de ouders nog niet verstuurde. Eerst het voorbeeld
+ * (stap=voorbeeld), dan pas versturen.
+ */
+export async function herinneringMailen(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisGebruiker();
+  const r = await leesRonde(String(form.get("ronde") ?? ""));
+  const ploegId = String(form.get("ploeg") ?? "");
+  if (!r || !r.ploegen.includes(ploegId)) return { fout: "Evaluatie of ploeg niet gevonden." };
+  if (!magMailen(ik, ploegId)) return { fout: "Enkel de jeugdcoördinator of het bestuur verstuurt herinneringen." };
+  if (!isOpen(r)) return { fout: "Deze evaluatie staat niet meer open." };
+  const { data: p } = await db().from("jeugd_ploegen").select("kort").eq("id", ploegId).maybeSingle();
+  const ploegKort = (p?.kort as string) ?? "Ploeg";
+  const basis = await basisUrl();
+  const tot = datumLang(r.open_tot);
+  if (form.get("stap") === "voorbeeld") {
+    const plan = await herinneringPlan(r, ploegId, ploegKort, basis);
+    if (!plan.mails.length) return { ok: "Er moet niemand herinnerd worden." };
+    const test = testAdres();
+    return {
+      voorbeeld: herinneringMails(plan.mails, { ploeg: ploegKort, ronde: r.naam, tot, basis }).map(({ m, onderwerp, html }) => ({
+        aan: `${m.voornaam}: ${m.adres}`,
+        onderwerp: test ? `[TEST voor ${m.adres}] ${onderwerp}` : onderwerp,
+        html,
+      })),
+    };
+  }
+  const uit = await verstuurHerinneringen({ r, ploegId, ploegKort, basis, tot, door: ik.naam });
   revalidatePath(`/spelers/evaluaties/${r.id}`);
   return uit.ok ? { ok: uit.bericht } : { fout: uit.bericht };
 }

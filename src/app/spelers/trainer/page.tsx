@@ -7,6 +7,11 @@ import { gevraagdeGesprekken, laatsteRondes } from "@/lib/jeugd/gesprekken";
 import { GesprekkenSectie } from "../Gesprekken";
 import { gesprekkenVanSpelers } from "@/lib/jeugd/trainerbericht";
 import { Kaart, Portret, datumLang } from "../Onderdelen";
+import { agendaVan } from "@/lib/jeugd/beschikbaarheid";
+import { dagLang, uurKort, vrijeMomenten } from "@/lib/jeugd/afspraak-tekst";
+import { BeschikbaarheidToevoegen } from "@/components/jeugd/Afspraak";
+import { KleineActie } from "@/components/jeugd/Formulieren";
+import { beschikbaarheidSchrappen, beschikbaarheidToevoegen } from "../afspraak-acties";
 
 export const metadata = { title: "Trainer" };
 
@@ -39,7 +44,8 @@ export default async function Trainer() {
     db().from("jeugd_notities").select("id, speler_id, tekst, van, tot").eq("soort", "blessure").or(`tot.is.null,tot.gte.${nu}`),
   ]);
   const spelers = new Map(((spelersData ?? []) as { id: string; voornaam: string; achternaam: string; ploegen: string[] }[]).map((s) => [s.id, s]));
-  const [gevraagd, berichten] = await Promise.all([gevraagdeGesprekken(standen), gesprekkenVanSpelers([...spelers.keys()])]);
+  const [gevraagd, berichten, agenda] = await Promise.all([gevraagdeGesprekken(standen), gesprekkenVanSpelers([...spelers.keys()]), agendaVan(ik.id)]);
+  const vastGesprek = agenda.flatMap((d) => d.items.filter((i) => i.soort === "vast").map((i) => ({ op: i.op, duur: i.duur })));
   const nieuweBerichten = berichten.reduce((n, g) => n + g.ongelezen, 0);
   const gesprekOpen = gevraagd.filter((g) => !g.besproken).length;
 
@@ -84,6 +90,63 @@ export default async function Trainer() {
         lijst={gevraagd}
         uitleg='Uit de laatste evaluatie van je ploegen: spelers waarvoor jij een gesprek wil, of waarvan de ouders om een gesprek vroegen. Stel via de knop een paar momenten voor (de ouders kiezen er een en jij krijgt een mail met een agenda-uitnodiging), of spreek zelf iets af. Hier zie je wat er afgesproken is. Na het gesprek duid je in de evaluatie van de speler aan dat het besproken is; dan schuift het naar "Gehad".'
       />
+
+      <section id="agenda" className="grid scroll-mt-6 gap-4">
+        <div className="grid gap-1">
+          <h2 className="font-display text-2xl font-bold uppercase">Mijn agenda</h2>
+          <p className="max-w-3xl text-sm text-inkt-700">
+            Zet hier wanneer je tijd hebt voor gesprekken met ouders. Stel je daarna momenten voor bij een speler, dan staan de vrije momenten uit je agenda
+            al aangevinkt. Kiest een gezin een moment, dan is het bezet en kan niemand anders het nog kiezen.
+          </p>
+        </div>
+        <BeschikbaarheidToevoegen actie={beschikbaarheidToevoegen} />
+        {agenda.length === 0 ? (
+          <p className="rounded-xl border border-zand-200 bg-white p-4 text-sm text-inkt-700">Nog niets in je agenda.</p>
+        ) : (
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {agenda.map((d) => (
+              <li key={d.datum} className="grid content-start gap-2 rounded-xl border border-zand-200 bg-white p-4 shadow-zacht">
+                <h3 className="font-semibold text-inkt-900 first-letter:uppercase">{dagLang(d.datum)}</h3>
+                {d.blokken.map((b) => {
+                  const vrij = vrijeMomenten([b], 30, vastGesprek).length;
+                  return (
+                    <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-zand-50 px-3 py-2 text-sm">
+                      <span>
+                        <span className="font-medium">
+                          Tijd voor gesprekken {uurKort(`${d.datum}T${b.van}`)} tot {uurKort(`${d.datum}T${b.tot}`)}
+                        </span>
+                        <span className="text-inkt-600"> · {b.waar} · nog {vrij} {vrij === 1 ? "moment" : "momenten"} van 30 minuten vrij</span>
+                      </span>
+                      <KleineActie actie={beschikbaarheidSchrappen} id={b.id} label="Schrappen" vraag="Dit blok schrappen?" />
+                    </div>
+                  );
+                })}
+                {d.items.length > 0 && (
+                  <ul className="grid gap-1.5">
+                    {d.items.map((i, n) => (
+                      <li key={`${i.op}-${i.link}-${n}`}>
+                        <Link
+                          href={i.link}
+                          className={`flex flex-wrap items-baseline gap-x-2 rounded-lg border px-3 py-2 text-sm hover:border-inkt-600 ${i.soort === "vast" ? "border-emerald-300 bg-emerald-50 text-emerald-950" : "border-amber-200 bg-amber-50 text-amber-950"}`}
+                        >
+                          <span className="font-semibold tabular-nums">{uurKort(i.op)}</span>
+                          <span>
+                            {i.soort === "vast" ? "Gesprek met de ouders van" : "Voorgesteld aan de ouders van"} {i.speler}
+                            {i.ploeg && ` (${i.ploeg})`}
+                          </span>
+                          <span className="text-xs opacity-80">
+                            {i.waar} · {i.duur} min{i.soort === "voorstel" ? " · nog niet gekozen" : ""}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section id="berichten" className="grid scroll-mt-6 gap-4">
         <div className="grid gap-1">

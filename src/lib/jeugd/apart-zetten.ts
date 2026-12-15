@@ -2,30 +2,21 @@ import { db } from "@/lib/supabase";
 import { isOpen, rondes, zorgVoorEvaluaties } from "./evaluatie";
 import { speler as leesSpeler } from "./gegevens";
 import { ouderAdressen } from "./apart";
-import { verstuurPloeg } from "./clubmail-versturen";
 
 /**
- * De schakelaar "ouders vullen apart in" zetten (zie lib/jeugd/apart).
- *
- * Aanzetten kan door de coördinator (op de fiche) en door een ouder zelf in
- * Mijn KWS, zonder uitleg. Uitzetten kan enkel de coördinator: zo kan de ene
- * ouder het niet ongedaan maken voor de andere.
+ * De schakelaar "ouders vullen apart in" zetten (zie lib/jeugd/apart). Enkel
+ * de jeugdcoördinator of het bestuur doet dat, op de fiche (beslist door
+ * Jochen: niet de ouders zelf).
  *
  * Loopt er een evaluatie, dan krijgt elke ouder meteen een eigen evaluatie.
- * Kwamen de mails van die ploeg al toe, dan:
- * - zet een ouder de schakelaar zelf, dan vertrekt de mail naar de andere
- *   ouder meteen (er is niemand van de club om ze eerst te bekijken);
- * - zet de coördinator hem, dan staat de mail klaar bij de evaluatie van de
- *   ploeg, waar hij ze eerst bekijkt en dan verstuurt.
+ * Kwamen de mails van die ploeg al toe, dan staat de mail naar de andere
+ * ouder klaar bij de evaluatie van de ploeg, waar de coördinator ze eerst
+ * bekijkt en dan verstuurt.
  */
 
 export type ApartUitkomst = { ok: boolean; bericht: string };
 
-function datumLang(iso: string): string {
-  return new Date(iso).toLocaleDateString("nl-BE", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Brussels" });
-}
-
-export async function zetOudersApart(o: { spelerId: string; aan: boolean; door: string; basis: string; meteenMailen: boolean }): Promise<ApartUitkomst> {
+export async function zetOudersApart(o: { spelerId: string; aan: boolean; door: string }): Promise<ApartUitkomst> {
   const s = await leesSpeler(o.spelerId);
   if (!s) return { ok: false, bericht: "Speler niet gevonden." };
   if (o.aan && ouderAdressen(s).length < 2) {
@@ -44,7 +35,6 @@ export async function zetOudersApart(o: { spelerId: string; aan: boolean; door: 
 
   // Lopende evaluaties van zijn ploegen: elke ouder meteen een eigen evaluatie.
   const open = (await rondes()).filter((r) => isOpen(r) && r.ploegen.some((p) => s.ploegen.includes(p)));
-  const verstuurd: string[] = [];
   const klaar: string[] = [];
   for (const r of open) {
     await zorgVoorEvaluaties(r, undefined, s.id);
@@ -57,26 +47,8 @@ export async function zetOudersApart(o: { spelerId: string; aan: boolean; door: 
       .eq("status", "verstuurd")
       .not("adres", "like", "test:%")
       .contains("links", ["ouders"]);
-    if (!count) continue;
-    if (!o.meteenMailen) {
-      klaar.push(r.naam);
-      continue;
-    }
-    const ploegId = r.ploegen.find((p) => s.ploegen.includes(p))!;
-    const { data: p } = await db().from("jeugd_ploegen").select("kort").eq("id", ploegId).maybeSingle();
-    const uit = await verstuurPloeg({
-      r,
-      ploegId,
-      ploegKort: (p?.kort as string | undefined) ?? "Ploeg",
-      basis: o.basis,
-      tot: datumLang(r.open_tot),
-      door: o.door,
-      enkelSpeler: s.id,
-    });
-    if (!uit.ok) console.error("Apart invullen, mail naar de andere ouder:", uit.bericht);
-    else verstuurd.push(r.naam);
+    if (count) klaar.push(r.naam);
   }
-  if (verstuurd.length) return { ok: true, bericht: "Aangezet. De andere ouder kreeg meteen een eigen mail met een eigen link." };
   if (klaar.length) {
     return {
       ok: true,

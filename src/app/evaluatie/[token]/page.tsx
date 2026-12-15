@@ -9,6 +9,7 @@ import { Verslag } from "@/components/jeugd/Verslag";
 import { linkBewaren } from "@/app/spelers/evaluatie-acties";
 import { afspraakKiezen } from "@/app/spelers/afspraak-acties";
 import { afspraakVan } from "@/lib/jeugd/afspraak";
+import { bezetteKeuzes } from "@/lib/jeugd/beschikbaarheid";
 import { MomentKiezen } from "@/components/jeugd/Afspraak";
 
 /**
@@ -40,6 +41,7 @@ export default async function EvaluatieViaLink({ params }: { params: Promise<{ t
   const inst = instellingen(r);
   const ouders = e.rol === "ouders";
   const [tr, afspraak] = await Promise.all([evaluatieVanSpeler(r.id, e.speler_id, "trainer"), ouders ? afspraakVan(r.id, e.speler_id) : null]);
+  const bezet = afspraak ? await bezetteKeuzes(afspraak) : [];
   // Het verslag is pas te zien als de trainer het vrijgaf én de speler zijn eigen
   // evaluatie doorstuurde. De ouders zien er ook bij hoe hun kind zichzelf inschatte.
   const vrij = tr?.vrijgegeven && tr.ingediend ? tr : null;
@@ -107,6 +109,7 @@ export default async function EvaluatieViaLink({ params }: { params: Promise<{ t
               trainer={afspraak.trainer_naam ?? "de trainer"}
               door={afspraak.gekozen_door ?? e.ingevuld_door ?? ""}
               agendaLink={`/evaluatie/${token}/agenda`}
+              bezet={bezet}
             />
           </section>
         )}

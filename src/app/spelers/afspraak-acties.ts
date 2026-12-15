@@ -6,7 +6,8 @@ import { db } from "@/lib/supabase";
 import { magPloeg, vereisGebruiker } from "@/lib/jeugd/toegang";
 import { evaluatieVanSpeler, evaluatieVanToken, ronde as leesRonde } from "@/lib/jeugd/evaluatie";
 import { basisUrl } from "@/lib/jeugd/url";
-import { DUREN, MAX_MOMENTEN, MOMENT, voorbij, type Moment } from "@/lib/jeugd/afspraak-tekst";
+import { DUREN, MAX_MOMENTEN, MOMENT, nuInBelgie, overlapt, voorbij, type Moment } from "@/lib/jeugd/afspraak-tekst";
+import { MAX_BLOKKEN, bezetVan } from "@/lib/jeugd/beschikbaarheid";
 import { MAX_KEUZES, MAX_VOORSTELLEN, afspraakVan, meldKeuze, meldVoorstel, voorbeeldVoorstel, type Afspraak } from "@/lib/jeugd/afspraak";
 import { huidigAccount, mijnSpeler } from "@/lib/mijn-kws/toegang";
 import type { Staat } from "./acties";
@@ -21,6 +22,14 @@ export async function afspraakVoorstellen(_vorige: Staat, form: FormData): Promi
   if (!tr?.ploeg_id || !magPloeg(ik, tr.ploeg_id)) return { fout: "Geen toegang tot deze speler." };
 
   const momenten: Moment[] = [];
+  // Aangevinkt uit de agenda van de trainer ("2026-12-17T19:00|Kantine").
+  for (const x of form.getAll("vrij")) {
+    const [op, ...rest] = String(x).split("|");
+    const waar = rest.join("|").trim().slice(0, 120);
+    if (!MOMENT.test(op) || !waar) return { fout: "Een moment uit je agenda klopt niet. Herlaad de pagina." };
+    if (voorbij(op)) return { fout: "Een aangevinkt moment ligt intussen in het verleden." };
+    if (!momenten.some((m) => m.op === op)) momenten.push({ op, waar });
+  }
   for (let i = 0; i < MAX_MOMENTEN; i++) {
     const dag = String(form.get(`dag_${i}`) ?? "").trim();
     const uur = String(form.get(`uur_${i}`) ?? "").trim();
@@ -34,6 +43,7 @@ export async function afspraakVoorstellen(_vorige: Staat, form: FormData): Promi
     momenten.push({ op, waar });
   }
   if (!momenten.length) return { fout: "Stel minstens één moment voor." };
+  if (momenten.length > MAX_MOMENTEN) return { fout: `Stel maximaal ${MAX_MOMENTEN} momenten voor.` };
   momenten.sort((a, b) => a.op.localeCompare(b.op));
   const duur = Number(form.get("duur"));
   const uitleg = String(form.get("uitleg") ?? "").trim().slice(0, 1000) || null;
@@ -139,6 +149,9 @@ export async function afspraakKiezen(_vorige: Staat, form: FormData): Promise<St
     const m = a.momenten[gekozen];
     if (!Number.isInteger(gekozen) || !m) return { fout: "Duid een moment aan." };
     if (voorbij(m.op)) return { fout: "Dat moment is al voorbij. Kies een ander, of laat weten dat er geen past." };
+    // Wie eerst kiest, heeft het: koos een ander gezin net hetzelfde moment bij deze trainer, dan kan het niet meer.
+    if (a.trainer_id && (await bezetVan(a.trainer_id, a.id)).some((x) => overlapt({ op: m.op, duur: a.duur }, x)))
+      return { fout: "Dit moment is intussen door een ander gezin gekozen. Kies een ander moment, of laat weten dat er geen past." };
   }
   if (gekozen === a.gekozen && antwoord === a.antwoord) return { ok: "Dat stond al zo. Er is niets veranderd." };
 
@@ -162,4 +175,48 @@ export async function afspraakKiezen(_vorige: Staat, form: FormData): Promise<St
         ? "Bedankt! Het moment staat vast. Je krijgt zo meteen een bevestiging met een agenda-uitnodiging."
         : "Bedankt, de trainer krijgt je bericht en stelt een ander moment voor.",
   };
+}
+
+// ---------------------------------------------------------------------------
+// Beschikbaarheid van de trainer
+
+const DATUM = /^\d{4}-\d{2}-\d{2}$/;
+const UUR = /^\d{2}:\d{2}$/;
+
+/** De trainer geeft een blok op waarin hij tijd heeft voor gesprekken. */
+export async function beschikbaarheidToevoegen(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisGebruiker();
+  const datum = String(form.get("datum") ?? "").trim();
+  const van = String(form.get("van") ?? "").trim();
+  const tot = String(form.get("tot") ?? "").trim();
+  const waar = String(form.get("waar") ?? "").trim().slice(0, 120);
+  if (!DATUM.test(datum) || !UUR.test(van) || !UUR.test(tot)) return { fout: "Kies een datum, een beginuur en een einduur." };
+  if (tot <= van) return { fout: "Het einduur moet na het beginuur liggen." };
+  if (`${datum}T${tot}` <= nuInBelgie()) return { fout: "Dat ligt in het verleden." };
+  if (!waar) return { fout: "Waar vinden de gesprekken plaats?" };
+  const { count } = await db()
+    .from("jeugd_beschikbaarheid")
+    .select("id", { count: "exact", head: true })
+    .eq("gebruiker_id", ik.id)
+    .gte("datum", nuInBelgie().slice(0, 10));
+  if ((count ?? 0) >= MAX_BLOKKEN) return { fout: `Je hebt al ${MAX_BLOKKEN} blokken in je agenda. Schrap er eerst een paar.` };
+  const { data: overlap } = await db()
+    .from("jeugd_beschikbaarheid")
+    .select("van, tot")
+    .eq("gebruiker_id", ik.id)
+    .eq("datum", datum);
+  if (((overlap ?? []) as { van: string; tot: string }[]).some((b) => b.van.slice(0, 5) < tot && van < b.tot.slice(0, 5)))
+    return { fout: "Dat overlapt met een blok dat al in je agenda staat." };
+  const { error } = await db().from("jeugd_beschikbaarheid").insert({ gebruiker_id: ik.id, datum, van, tot, waar });
+  if (error) return { fout: `Bewaren mislukt: ${error.message}` };
+  revalidatePath("/spelers/trainer");
+  return { ok: "Toegevoegd aan je agenda." };
+}
+
+export async function beschikbaarheidSchrappen(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisGebruiker();
+  const { error } = await db().from("jeugd_beschikbaarheid").delete().eq("id", String(form.get("id") ?? "")).eq("gebruiker_id", ik.id);
+  if (error) return { fout: "Schrappen mislukt." };
+  revalidatePath("/spelers/trainer");
+  return { ok: "Geschrapt." };
 }

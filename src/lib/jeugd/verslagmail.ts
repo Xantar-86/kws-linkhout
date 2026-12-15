@@ -118,7 +118,7 @@ async function probeer(rondeId: string, spelerId: string, basis: string, alsVrij
   const kregen = [
     ...new Set(
       rijen
-        .filter((m) => m.status === "verstuurd" && m.links?.includes("speler") && !m.links.includes("verslag") && !m.adres.startsWith("test:"))
+        .filter((m) => m.status === "verstuurd" && m.links?.includes("speler") && !m.links.includes("verslag") && !m.links.includes("herinnering") && !m.adres.startsWith("test:"))
         .map((m) => adres(m.adres))
         .filter((a): a is string => Boolean(a)),
     ),

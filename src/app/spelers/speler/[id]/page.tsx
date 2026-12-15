@@ -252,7 +252,7 @@ export default async function Fiche({ params, searchParams }: { params: Promise<
                 ) : (
                   <p className="text-xs text-inkt-600">
                     Gescheiden ouders? Dan vult elke ouder de vragen voor de ouders apart in, met een eigen mail, en ziet niet wat de andere schreef.
-                    Ouders kunnen dit ook zelf aanzetten in Mijn KWS.
+                    Enkel de jeugdcoördinator of het bestuur zet dit aan.
                   </p>
                 )}
                 {coordinatorZicht && <OudersApart actie={oudersApartZetten} speler={s.id} aan={Boolean(s.ouders_apart)} />}

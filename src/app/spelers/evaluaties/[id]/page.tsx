@@ -22,8 +22,9 @@ import { naamVanOuder } from "@/lib/jeugd/apart";
 import { KEEPER_VANAF, groepVanPloeg, type Groep } from "@/lib/jeugd/vragen";
 import type { Uitnodiging } from "@/lib/jeugd/uitnodiging";
 import { basisUrl } from "@/lib/jeugd/url";
-import { ClubMailVoorbeeld, GesprekVerplicht, KeeperKnop, LinkKnoppen, PloegMailen, RondeAanpassen, VerwijderRonde } from "@/components/jeugd/Formulieren";
-import { gesprekVerplichten, keeperZetten, ploegMailen, rondeAanpassen, rondeVerwijderen } from "../../evaluatie-acties";
+import { ClubMailVoorbeeld, GesprekVerplicht, HerinneringMailen, KeeperKnop, LinkKnoppen, PloegMailen, RondeAanpassen, VerwijderRonde } from "@/components/jeugd/Formulieren";
+import { gesprekVerplichten, herinneringMailen, keeperZetten, ploegMailen, rondeAanpassen, rondeVerwijderen } from "../../evaluatie-acties";
+import { herinneringPlan, type HerinneringOverzicht } from "@/lib/jeugd/herinnering";
 import { Kaart, Portret, datumLang, tijdstip } from "../../Onderdelen";
 import { Stappen, rondeVoorPagina } from "./gedeeld";
 import { afsprakenVanRondes } from "@/lib/jeugd/afspraak";
@@ -92,9 +93,10 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
     afsprakenVanRondes([id]),
   ]);
   const vrij = Math.max(0, MAILS_PER_DAG - vandaagVerstuurd);
-  const plannen = new Map<string, PloegPlan>(
-    await Promise.all(mailPloegen.map(async (p) => [p, await planVoorPloeg(r, p, kort.get(p), basis, mails)] as const)),
-  );
+  const [plannen, herinneringen] = await Promise.all([
+    Promise.all(mailPloegen.map(async (p) => [p, await planVoorPloeg(r, p, kort.get(p), basis, mails)] as const)).then((x) => new Map<string, PloegPlan>(x)),
+    Promise.all(mailPloegen.map(async (p) => [p, await herinneringPlan(r, p, kort.get(p), basis)] as const)).then((x) => new Map<string, HerinneringOverzicht>(x)),
+  ]);
   const gemaild = new Map<string, MailRij[]>();
   for (const m of mails) if (m.status === "verstuurd") gemaild.set(m.speler_id, [...(gemaild.get(m.speler_id) ?? []), m]);
   /** Drie soorten mail als voorbeeld, met de gegevens van een echte speler van de ploeg. */
@@ -164,6 +166,7 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
           gesprek: gesprekVoor(r, spelerId),
         });
         const plan = plannen.get(ploegId);
+        const herinnering = herinneringen.get(ploegId);
         const zonderAdres = new Set(plan?.zonderAdres ?? []);
 
         return (
@@ -192,6 +195,18 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
                   </p>
                 )}
                 <ClubMailVoorbeeld mails={clubVoorbeelden(plan, ploegNaam)} />
+                {herinnering && herinnering.uitgenodigd > 0 && (
+                  <HerinneringMailen
+                    actie={herinneringMailen}
+                    ronde={id}
+                    ploeg={ploegId}
+                    ploegNaam={ploegNaam}
+                    aantal={herinnering.mails.length}
+                    netHerinnerd={herinnering.netHerinnerd}
+                    laatste={herinnering.laatste ? tijdstip(herinnering.laatste) : null}
+                    vrij={vrij}
+                  />
+                )}
               </>
             )}
             <ul className="grid divide-y divide-zand-100">

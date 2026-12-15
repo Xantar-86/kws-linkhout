@@ -24,7 +24,6 @@ import { PER_DAG, TAKEN, aanmeldingenVandaag, bewaarVrijwilliger } from "@/lib/m
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
 import { aandachtUitFormulier } from "@/lib/jeugd/aandacht-velden";
-import { zetOudersApart } from "@/lib/jeugd/apart-zetten";
 
 export type Staat = { fout?: string; ok?: string; link?: string; limiet?: boolean } | null;
 
@@ -205,21 +204,4 @@ export async function meldingenWissen(): Promise<void> {
   const ik = await vereisAccount();
   await wisAlleMeldingen(ik.id);
   revalidatePath("/mijn-kws/meldingen");
-}
-
-/**
- * Een ouder zet "wij vullen apart in" aan (gescheiden ouders). Uitzetten kan
- * enkel de jeugdcoördinator, zodat de ene ouder het niet ongedaan maakt voor
- * de andere. Loopt er een evaluatie, dan krijgt de andere ouder meteen een
- * eigen mail.
- */
-export async function oudersApartAanzetten(_vorige: Staat, form: FormData): Promise<Staat> {
-  const ik = await vereisAccount();
-  const m = await mijnSpeler(ik, String(form.get("speler") ?? ""));
-  if (!m || m.rol !== "ouder") return { fout: "Enkel een ouder kan dit aanzetten." };
-  const naam = m.speler.ouders.find((o) => o.email && normaal(o.email) === ik.email)?.naam?.trim() || "een ouder";
-  const uit = await zetOudersApart({ spelerId: m.speler.id, aan: true, door: `${naam} (Mijn KWS)`, basis: await basisUrl(), meteenMailen: true });
-  revalidatePath(`/mijn-kws/speler/${m.speler.id}`);
-  revalidatePath("/mijn-kws");
-  return uit.ok ? { ok: uit.bericht } : { fout: uit.bericht };
 }
