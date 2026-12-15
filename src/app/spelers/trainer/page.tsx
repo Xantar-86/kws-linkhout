@@ -5,6 +5,7 @@ import { siteFoto, zichtbarePloegen } from "@/lib/jeugd/gegevens";
 import { isOpen, status } from "@/lib/jeugd/evaluatie";
 import { gevraagdeGesprekken, laatsteRondes } from "@/lib/jeugd/gesprekken";
 import { GesprekkenSectie } from "../Gesprekken";
+import { gesprekkenVanSpelers } from "@/lib/jeugd/trainerbericht";
 import { Kaart, Portret, datumLang } from "../Onderdelen";
 
 export const metadata = { title: "Trainer" };
@@ -38,7 +39,8 @@ export default async function Trainer() {
     db().from("jeugd_notities").select("id, speler_id, tekst, van, tot").eq("soort", "blessure").or(`tot.is.null,tot.gte.${nu}`),
   ]);
   const spelers = new Map(((spelersData ?? []) as { id: string; voornaam: string; achternaam: string; ploegen: string[] }[]).map((s) => [s.id, s]));
-  const gevraagd = await gevraagdeGesprekken(standen);
+  const [gevraagd, berichten] = await Promise.all([gevraagdeGesprekken(standen), gesprekkenVanSpelers([...spelers.keys()])]);
+  const nieuweBerichten = berichten.reduce((n, g) => n + g.ongelezen, 0);
   const gesprekOpen = gevraagd.filter((g) => !g.besproken).length;
 
   // Lopende evaluaties: per ploeg wie de trainer nog moet invullen.
@@ -51,7 +53,12 @@ export default async function Trainer() {
         .filter(([, v]) => status(v.trainer) !== "ingediend")
         .map(([id, v]) => ({ s: spelers.get(id)!, bezig: status(v.trainer) === "bezig" }))
         .sort((a, b) => a.s.voornaam.localeCompare(b.s.voornaam, "nl"));
-      return { ...s, totaal: lijst.length, trainer: telling("trainer"), speler: telling("speler"), ouders: telling("ouders"), nogTeDoen };
+      // Wie thuis nog niet invulde: de ouders, of de speler zelf als die een eigen evaluatie heeft.
+      const thuisOpen = lijst
+        .map(([id, v]) => ({ s: spelers.get(id)!, ouders: status(v.ouders) !== "ingediend", speler: Boolean(v.speler) && status(v.speler) !== "ingediend" }))
+        .filter((x) => x.ouders || x.speler)
+        .sort((a, b) => a.s.voornaam.localeCompare(b.s.voornaam, "nl"));
+      return { ...s, totaal: lijst.length, trainer: telling("trainer"), speler: telling("speler"), ouders: telling("ouders"), nogTeDoen, thuisOpen };
     });
   const nogInTeVullen = lopend.reduce((n, l) => n + l.nogTeDoen.length, 0);
   const geblesseerd = (blessures ?? []).filter((b) => spelers.has(b.speler_id as string));
@@ -65,7 +72,8 @@ export default async function Trainer() {
         <p className="text-sm text-inkt-700">{ploegen.map((p) => p.kort).join(", ") || "Nog geen ploegen aan je account gekoppeld"}.</p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Tegel getal={nieuweBerichten} label={nieuweBerichten === 1 ? "nieuw bericht van spelers" : "nieuwe berichten van spelers"} nadruk={nieuweBerichten > 0} href="#berichten" />
         <Tegel getal={gesprekOpen} label={gesprekOpen === 1 ? "gesprek te houden" : "gesprekken te houden"} nadruk={gesprekOpen > 0} href="#gesprekken" />
         <Tegel getal={nogInTeVullen} label={`${nogInTeVullen === 1 ? "evaluatie" : "evaluaties"} nog in te vullen${zelf ? "" : " door de trainers"}`} href="#evaluaties" />
         <Tegel getal={geblesseerd.length} label={geblesseerd.length === 1 ? "speler geblesseerd" : "spelers geblesseerd"} href="#blessures" />
@@ -75,6 +83,49 @@ export default async function Trainer() {
         lijst={gevraagd}
         uitleg='Uit de laatste evaluatie van je ploegen: spelers waarvoor jij een gesprek wil, of waarvan de ouders om een gesprek vroegen. Stel via de knop een paar momenten voor (de ouders kiezen er een en jij krijgt een mail met een agenda-uitnodiging), of spreek zelf iets af. Hier zie je wat er afgesproken is. Na het gesprek duid je in de evaluatie van de speler aan dat het besproken is; dan schuift het naar "Gehad".'
       />
+
+      <section id="berichten" className="grid scroll-mt-6 gap-4">
+        <div className="grid gap-1">
+          <h2 className="font-display text-2xl font-bold uppercase">Berichten van spelers</h2>
+          <p className="max-w-3xl text-sm text-inkt-700">
+            De laatste gesprekken met spelers en ouders van je ploegen. Een bericht sturen doe je in het dossier van de speler, bij &quot;Berichten met
+            speler en ouders&quot;.
+          </p>
+        </div>
+        {berichten.length === 0 ? (
+          <p className="rounded-xl border border-zand-200 bg-white p-4 text-sm text-inkt-700">Nog geen berichten.</p>
+        ) : (
+          <ul className="grid gap-2 lg:grid-cols-2">
+            {berichten.slice(0, 12).map((g) => {
+              const sp = spelers.get(g.spelerId);
+              if (!sp) return null;
+              const b = g.laatste;
+              const wie = b.van === "trainer" ? b.door ?? "Trainer" : b.van === "speler" ? sp.voornaam : b.door || "Ouders";
+              return (
+                <li key={g.spelerId}>
+                  <Link
+                    href={`/spelers/speler/${sp.id}#berichten`}
+                    className={`flex items-start gap-3 rounded-xl border bg-white p-3 text-sm hover:border-primary-700 ${g.ongelezen ? "border-primary-600" : "border-zand-200"}`}
+                  >
+                    <Portret foto={siteFoto(sp)} naam={`${sp.voornaam} ${sp.achternaam}`} grootte={36} />
+                    <span className="grid min-w-0 gap-0.5">
+                      <span className="flex flex-wrap items-center gap-2 font-semibold">
+                        {sp.voornaam} {sp.achternaam}
+                        {g.ongelezen > 0 && <span className="rounded bg-primary-700 px-1.5 text-[11px] font-bold text-white">{g.ongelezen} nieuw</span>}
+                      </span>
+                      <span className="line-clamp-2 text-inkt-800">
+                        <span className="text-inkt-600">{wie}: </span>
+                        {b.tekst}
+                      </span>
+                      <span className="text-xs text-inkt-600">{datumLang(b.aangemaakt.slice(0, 10))}</span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
       <section id="evaluaties" className="grid scroll-mt-6 gap-4">
         <div className="grid gap-1">
@@ -99,6 +150,29 @@ export default async function Trainer() {
               <p className="text-sm tabular-nums text-inkt-700">
                 Open tot {datumLang(l.ronde.open_tot)} · trainer {l.trainer}/{l.totaal} · speler {l.speler}/{l.totaal} · ouders {l.ouders}/{l.totaal}
               </p>
+              {l.thuisOpen.length > 0 && (
+                <div className="grid gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-inkt-600">Nog niet ingevuld door spelers of ouders ({l.thuisOpen.length})</h3>
+                  <ul className="flex flex-wrap gap-2">
+                    {l.thuisOpen.map((x) => (
+                      <li key={x.s.id}>
+                        <Link
+                          href={`/spelers/speler/${x.s.id}?herinner=${l.ronde.id}#berichten`}
+                          title="Stuur een herinnering"
+                          className="flex items-center gap-2 rounded-lg border border-zand-300 bg-white py-1 pl-1 pr-3 text-sm hover:border-primary-700"
+                        >
+                          <Portret foto={siteFoto(x.s)} naam={`${x.s.voornaam} ${x.s.achternaam}`} grootte={28} />
+                          {x.s.voornaam} {x.s.achternaam}
+                          <span className="rounded bg-zand-100 px-1.5 text-[11px] font-medium text-inkt-700">
+                            {x.ouders && x.speler ? "ouders en speler" : x.ouders ? "ouders" : "speler"}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-xs text-inkt-600">Klik op een naam om een herinnering te sturen: de tekst staat dan al klaar, en je ziet eerst de mail.</p>
+                </div>
+              )}
               {l.nogTeDoen.length === 0 ? (
                 <p className="text-sm text-emerald-800">{zelf ? "Je hebt" : "De trainer heeft"} iedereen ingevuld.</p>
               ) : (

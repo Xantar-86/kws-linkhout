@@ -17,6 +17,7 @@ import {
 } from "@/lib/mijn-kws/toegang";
 import { vraagLink } from "@/lib/mijn-kws/mail";
 import { stuurNaarClub } from "@/lib/mijn-kws/gesprek";
+import { antwoordViaMijnKws } from "@/lib/jeugd/trainerbericht";
 import { basisUrl } from "@/lib/jeugd/url";
 import { bewaarToestel, geldigToestel, verwijderToestel, wisAlleMeldingen, wisMelding } from "@/lib/mijn-kws/push";
 import { PER_DAG, TAKEN, aanmeldingenVandaag, bewaarVrijwilliger } from "@/lib/mijn-kws/vrijwilligers";
@@ -102,6 +103,21 @@ export async function berichtSturen(_vorige: Staat, form: FormData): Promise<Sta
   const r = await stuurNaarClub({ m, tekst, naam, evaluatieId, basis: await basisUrl() });
   if (!r.ok) return { fout: r.bericht };
   revalidatePath(`/mijn-kws/speler/${m.speler.id}`);
+  return { ok: r.bericht };
+}
+
+/** Een bericht aan de trainer, of een antwoord op zijn bericht. */
+export async function trainerBerichtSturen(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisAccount();
+  const m = await mijnSpeler(ik, String(form.get("speler") ?? ""));
+  if (!m) return { fout: "Geen toegang tot deze speler." };
+  const tekst = String(form.get("tekst") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 4000);
+  if (tekst.length < 2) return { fout: "Schrijf eerst je bericht." };
+  const naam = m.rol === "speler" ? `${m.speler.voornaam} ${m.speler.achternaam}` : m.speler.ouders.find((o) => o.email && normaal(o.email) === ik.email)?.naam?.trim() || null;
+  const r = await antwoordViaMijnKws({ s: m.speler, rol: m.rol, tekst, naam, basis: await basisUrl() });
+  if (!r.ok) return { fout: r.bericht };
+  revalidatePath(`/mijn-kws/speler/${m.speler.id}`);
+  revalidatePath(`/spelers/speler/${m.speler.id}`);
   return { ok: r.bericht };
 }
 

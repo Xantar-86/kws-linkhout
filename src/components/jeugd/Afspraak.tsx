@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState, useTransition } from "react";
 import { CalendarCheck, CalendarPlus, Clock, MapPin } from "lucide-react";
+import { MailVoorbeeldVenster, type MailVoorbeeld } from "./MailVoorbeeldVenster";
 import { DUREN, MAX_MOMENTEN, PLAATSEN, momentKort, momentLang, nuInBelgie, voorbij, type Moment } from "@/lib/jeugd/afspraak-tekst";
 
-type Staat = { fout?: string; ok?: string } | null;
+type Staat = { fout?: string; ok?: string; voorbeeld?: MailVoorbeeld[] } | null;
 type Actie = (vorige: Staat, form: FormData) => Promise<Staat>;
 
 const veld =
@@ -103,11 +104,34 @@ export function MomentenVoorstellen({
   open?: boolean;
 }) {
   const [zichtbaar, zet] = useState(open);
-  const [staat, verstuur, bezig] = useActionState(async (vorige: Staat, form: FormData) => {
-    const r = await actie(vorige, form);
-    if (r?.ok) zet(false);
-    return r;
-  }, null);
+  const [staat, zetStaat] = useState<Staat>(null);
+  // Eerst de mail bekijken; versturen gebeurt met precies dezelfde gegevens.
+  const [voorbeeld, zetVoorbeeld] = useState<{ mails: MailVoorbeeld[]; form: FormData } | null>(null);
+  const [bezig, start] = useTransition();
+  const formulier = useRef<HTMLFormElement>(null);
+  const bekijk = () => {
+    const f = formulier.current;
+    if (!f || !f.reportValidity()) return;
+    const form = new FormData(f);
+    form.set("stap", "voorbeeld");
+    zetStaat(null);
+    start(async () => {
+      const r = await actie(null, form);
+      if (r?.voorbeeld?.length) zetVoorbeeld({ mails: r.voorbeeld, form });
+      else zetStaat(r);
+    });
+  };
+  const verstuur = () => {
+    if (!voorbeeld) return;
+    const form = voorbeeld.form;
+    form.set("stap", "verstuur");
+    start(async () => {
+      const r = await actie(null, form);
+      zetVoorbeeld(null);
+      zetStaat(r);
+      if (r?.ok) zet(false);
+    });
+  };
   const [aantal, zetAantal] = useState(2);
   const vandaag = nuInBelgie().slice(0, 10);
   if (!zichtbaar)
@@ -120,7 +144,14 @@ export function MomentenVoorstellen({
       </div>
     );
   return (
-    <form action={verstuur} className="grid gap-3 rounded-lg border border-zand-200 bg-white p-3">
+    <form
+      ref={formulier}
+      onSubmit={(e) => {
+        e.preventDefault();
+        bekijk();
+      }}
+      className="grid gap-3 rounded-lg border border-zand-200 bg-white p-3"
+    >
       <input type="hidden" name="ronde" value={ronde} />
       <input type="hidden" name="speler" value={speler} />
       <div className="grid gap-0.5">
@@ -179,7 +210,7 @@ export function MomentenVoorstellen({
       </label>
       <div className="flex flex-wrap items-center gap-3">
         <button className={knop} disabled={bezig}>
-          {bezig ? "Versturen…" : "Naar de ouders sturen"}
+          {bezig && !voorbeeld ? "Even geduld…" : "Bekijk de mail"}
         </button>
         {!open && (
           <button type="button" className="text-sm text-inkt-600 hover:underline" onClick={() => zet(false)}>
@@ -188,6 +219,15 @@ export function MomentenVoorstellen({
         )}
       </div>
       <Melding staat={staat} />
+      {voorbeeld && (
+        <MailVoorbeeldVenster
+          mails={voorbeeld.mails}
+          bezig={bezig}
+          onVerstuur={verstuur}
+          onSluit={() => zetVoorbeeld(null)}
+          uitleg="Van: KWS Linkhout (info@kwslinkhout.be). De ouders kiezen een moment via de knop; jij krijgt dan een mail met een agenda-uitnodiging."
+        />
+      )}
     </form>
   );
 }

@@ -212,6 +212,76 @@ export function antwoordMail(m: {
 
 export type AntwoordResultaat = { ok: boolean; bericht: string };
 
+/** Een voornaam in de aanhef enkel als er maar één ontvanger is met een echte voornaam. */
+function aanhef(naar: Ontvanger[], voornaam: string): string {
+  const een = naar.length === 1 ? naar[0] : null;
+  if (een?.naam.endsWith(" zelf")) return voornaam;
+  if (!een) return "";
+  const v = een.naam.trim().split(/\s+/)[0] ?? "";
+  return /^(ouder|mama|papa|moeder|vader|mams|paps)$/i.test(v) ? "" : v;
+}
+
+/** Een mail zoals ze zal vertrekken, om eerst te bekijken. */
+export type MailVoorbeeld = { aan: string; onderwerp: string; html: string };
+
+function aanLijn(naar: Ontvanger[]): string {
+  return naar.map((n) => `${n.naam} (${n.adres})`).join(", ");
+}
+
+/** Het antwoord op een vertrouwelijke opmerking, zoals het zal vertrekken; de knop wijst nergens naartoe. */
+export async function antwoordVoorbeeld(o: {
+  ik: Gebruiker;
+  evaluatie: { speler_id: string; ploeg_id: string | null };
+  naar: Ontvanger[];
+  tekst: string;
+  opmerking: string;
+  ronde: string;
+  basis: string;
+}): Promise<MailVoorbeeld> {
+  const [s, { data: p }] = await Promise.all([
+    leesSpeler(o.evaluatie.speler_id),
+    o.evaluatie.ploeg_id ? db().from("jeugd_ploegen").select("kort").eq("id", o.evaluatie.ploeg_id).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const m = antwoordMail({
+    voornaam: s?.voornaam ?? "je kind",
+    ploeg: (p?.kort as string | undefined) ?? "jeugd",
+    ronde: o.ronde,
+    aan: aanhef(o.naar, s?.voornaam ?? ""),
+    tekst: o.tekst,
+    opmerking: o.opmerking,
+    naam: o.ik.naam,
+    functie: functieVan(o.ik),
+    basis: o.basis,
+    link: "#voorbeeld",
+  });
+  return { aan: aanLijn(o.naar), onderwerp: m.onderwerp, html: m.html };
+}
+
+/** Het antwoord op een gesprek uit Mijn KWS, zoals het zal vertrekken. */
+export async function clubBerichtVoorbeeld(o: { ik: Gebruiker; spelerId: string; naar: Ontvanger[]; tekst: string; basis: string }): Promise<MailVoorbeeld | null> {
+  const s = await leesSpeler(o.spelerId);
+  if (!s) return null;
+  const [{ data: p }, eerder] = await Promise.all([
+    s.ploegen?.[0] ? db().from("jeugd_ploegen").select("kort").eq("id", s.ploegen[0]).maybeSingle() : Promise.resolve({ data: null }),
+    berichtenVanSpelers([o.spelerId]).then((m) => m.get(o.spelerId) ?? []),
+  ]);
+  const laatste = [...eerder].reverse().find((b) => b.van === "ouders");
+  const m = antwoordMail({
+    voornaam: s.voornaam,
+    ploeg: (p?.kort as string | undefined) ?? "jeugd",
+    ronde: "",
+    aan: aanhef(o.naar, s.voornaam),
+    tekst: o.tekst,
+    opmerking: laatste?.tekst ?? "",
+    naam: o.ik.naam,
+    functie: functieVan(o.ik),
+    basis: o.basis,
+    link: "#voorbeeld",
+    mijnKws: true,
+  });
+  return { aan: aanLijn(o.naar), onderwerp: m.onderwerp, html: m.html };
+}
+
 /** Verstuurt het antwoord en bewaart het; telt mee voor het daglimiet van de jeugdmails. */
 export async function verstuurAntwoord(o: {
   ik: Gebruiker;
@@ -262,14 +332,7 @@ export async function verstuurAntwoord(o: {
     return { ok: false, bericht: error ? `Versturen mislukt: ${error.message}` : `Vandaag zijn de ${MAILS_PER_DAG} mails van de jeugd op. Probeer het morgen opnieuw.` };
   }
 
-  // Een voornaam in de aanhef enkel als er maar één ontvanger is met een echte voornaam.
-  const een = o.naar.length === 1 ? o.naar[0] : null;
-  let aan = "";
-  if (een?.naam.endsWith(" zelf")) aan = s?.voornaam ?? "";
-  else if (een) {
-    const v = een.naam.trim().split(/\s+/)[0] ?? "";
-    if (!/^(ouder|mama|papa|moeder|vader|mams|paps)$/i.test(v)) aan = v;
-  }
+  const aan = aanhef(o.naar, s?.voornaam ?? "");
   const m = antwoordMail({
     voornaam: s?.voornaam ?? "je kind",
     ploeg: (p?.kort as string | undefined) ?? "jeugd",
@@ -484,13 +547,7 @@ export async function verstuurClubBericht(o: {
     ids.push(id as string);
   }
 
-  const een = o.naar.length === 1 ? o.naar[0] : null;
-  let aan = "";
-  if (een?.naam.endsWith(" zelf")) aan = s.voornaam;
-  else if (een) {
-    const v = een.naam.trim().split(/\s+/)[0] ?? "";
-    if (!/^(ouder|mama|papa|moeder|vader|mams|paps)$/i.test(v)) aan = v;
-  }
+  const aan = aanhef(o.naar, s.voornaam);
   const laatste = [...eerder].reverse().find((b) => b.van === "ouders");
   const m = antwoordMail({
     voornaam: s.voornaam,

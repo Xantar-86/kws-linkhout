@@ -30,9 +30,11 @@ import { basisUrl } from "@/lib/jeugd/url";
 import { leestVertrouwelijk, meld, vertrouwelijkeTekst } from "@/lib/jeugd/vertrouwelijk";
 import { verstuurPloeg } from "@/lib/jeugd/clubmail-versturen";
 import { naVerslagStap } from "@/lib/jeugd/verslagmail";
+import { meldEvaluatieIngevuld } from "@/lib/jeugd/meldingen";
+import { speler as leesSpeler } from "@/lib/jeugd/gegevens";
 import { magMailen } from "@/lib/jeugd/toegang";
 import { datumLang } from "./Onderdelen";
-import { ontvangers, verstuurAntwoord, verstuurClubBericht } from "@/lib/jeugd/antwoord";
+import { antwoordVoorbeeld, clubBerichtVoorbeeld, ontvangers, verstuurAntwoord, verstuurClubBericht } from "@/lib/jeugd/antwoord";
 
 const DATUM = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -396,6 +398,20 @@ export async function linkBewaren(_vorige: Staat, form: FormData): Promise<Staat
   if (indienen && !e.ingediend) {
     const basis = await basisUrl();
     after(() => naVerslagStap(e.ronde_id, e.speler_id, basis));
+    // De trainers van de ploeg krijgen een melding (volgens hun keuze: meteen, per dag of niet).
+    const rol = e.rol;
+    after(async () => {
+      const sp = await leesSpeler(e.speler_id);
+      await meldEvaluatieIngevuld({
+        evaluatieId: e.id,
+        rondeId: e.ronde_id,
+        ronde: r.naam,
+        ploegId: e.ploeg_id,
+        spelerId: e.speler_id,
+        voornaam: sp?.voornaam ?? "een speler",
+        rol,
+      });
+    });
   }
   return { ok: indienen ? "Bedankt! Je antwoorden zijn doorgestuurd." : "Tussentijds bewaard. Je kunt later verder via dezelfde link." };
 }
@@ -434,6 +450,8 @@ export async function vertrouwelijkBeantwoorden(_vorige: Staat, form: FormData):
   const naar = (await ontvangers(e)).filter((o) => gekozen.has(o.adres));
   if (!naar.length) return { fout: "Kies minstens één ontvanger." };
   const r = await leesRonde(e.ronde_id);
+  if (form.get("stap") === "voorbeeld")
+    return { voorbeeld: [await antwoordVoorbeeld({ ik, evaluatie: e, naar, tekst, opmerking, ronde: r?.naam ?? "evaluatie", basis: await basisUrl() })] };
   const uit = await verstuurAntwoord({ ik, evaluatie: e, naar, tekst, opmerking, ronde: r?.naam ?? "evaluatie", basis: await basisUrl() });
   if (!uit.ok) return { fout: uit.bericht };
   after(() => meldOverSpeler(e.speler_id, `antwoord:${randomUUID()}`, MELDINGEN.antwoord(e.speler_id)));
@@ -466,6 +484,10 @@ export async function gesprekBeantwoorden(_vorige: Staat, form: FormData): Promi
   const gekozen = new Set(form.getAll("naar").map((x) => String(x).toLowerCase()));
   const naar = (await ontvangers({ ronde_id: null, speler_id: t.spelerId })).filter((o) => gekozen.has(o.adres));
   if (!naar.length) return { fout: "Kies minstens één ontvanger." };
+  if (form.get("stap") === "voorbeeld") {
+    const v = await clubBerichtVoorbeeld({ ik: t.ik, spelerId: t.spelerId, naar, tekst, basis: await basisUrl() });
+    return v ? { voorbeeld: [v] } : { fout: "Speler niet gevonden." };
+  }
   const uit = await verstuurClubBericht({ ik: t.ik, spelerId: t.spelerId, naar, tekst, basis: await basisUrl() });
   if (!uit.ok) return { fout: uit.bericht };
   after(() => meldOverSpeler(t.spelerId, `antwoord:${randomUUID()}`, MELDINGEN.antwoord(t.spelerId)));

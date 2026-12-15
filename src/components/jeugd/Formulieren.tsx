@@ -1,10 +1,11 @@
 "use client";
 
 import { kopieer } from "@/lib/kopieer";
-import { useActionState, useCallback, useEffect, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { maakUitnodiging, type Uitnodiging } from "@/lib/jeugd/uitnodiging";
+import { MailVoorbeeldVenster, type MailVoorbeeld } from "./MailVoorbeeldVenster";
 
-type Staat = { fout?: string; ok?: string } | null;
+type Staat = { fout?: string; ok?: string; voorbeeld?: MailVoorbeeld[] } | null;
 type Actie = (vorige: Staat, form: FormData) => Promise<Staat>;
 
 export const veld =
@@ -283,14 +284,37 @@ export function Beantwoorden({
 }) {
   const [open, setOpen] = useState(false);
   const [tekst, setTekst] = useState("");
-  const [staat, verstuur, bezig] = useActionState<Staat, FormData>(async (vorige, form) => {
-    const uit = await actie(vorige, form);
-    if (uit?.ok) {
-      setTekst("");
-      setOpen(false);
-    }
-    return uit;
-  }, null);
+  const [staat, zetStaat] = useState<Staat>(null);
+  // Het voorbeeld met precies de gegevens die daarna vertrekken.
+  const [voorbeeld, zetVoorbeeld] = useState<{ mails: MailVoorbeeld[]; form: FormData } | null>(null);
+  const [bezig, start] = useTransition();
+  const formulier = useRef<HTMLFormElement>(null);
+  const bekijk = () => {
+    const f = formulier.current;
+    if (!f || !f.reportValidity()) return;
+    const form = new FormData(f);
+    form.set("stap", "voorbeeld");
+    zetStaat(null);
+    start(async () => {
+      const uit = await actie(null, form);
+      if (uit?.voorbeeld?.length) zetVoorbeeld({ mails: uit.voorbeeld, form });
+      else zetStaat(uit);
+    });
+  };
+  const verstuur = () => {
+    if (!voorbeeld) return;
+    const form = voorbeeld.form;
+    form.set("stap", "verstuur");
+    start(async () => {
+      const uit = await actie(null, form);
+      zetVoorbeeld(null);
+      zetStaat(uit);
+      if (uit?.ok) {
+        setTekst("");
+        setOpen(false);
+      }
+    });
+  };
   if (!ontvangers.length) return <p className="text-sm text-inkt-600">Geen mailadres van de ouders bekend: voeg er een toe op de fiche om te antwoorden.</p>;
   const standaard = ontvangers.some((o) => o.kreegLink) ? ontvangers.filter((o) => o.kreegLink) : ontvangers.slice(0, 1);
   if (!open)
@@ -303,7 +327,14 @@ export function Beantwoorden({
       </div>
     );
   return (
-    <form action={verstuur} className="grid gap-3 rounded-xl border border-zand-200 bg-zand-50 p-3">
+    <form
+      ref={formulier}
+      onSubmit={(e) => {
+        e.preventDefault();
+        bekijk();
+      }}
+      className="grid gap-3 rounded-xl border border-zand-200 bg-zand-50 p-3"
+    >
       <input type="hidden" name="id" value={id} />
       <fieldset className="grid gap-1.5">
         <legend className="mb-1 text-sm font-medium text-inkt-900">Naar</legend>
@@ -327,13 +358,14 @@ export function Beantwoorden({
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <button disabled={bezig || tekst.trim().length < 2} className={knop}>
-          {bezig ? "Versturen..." : "Verstuur"}
+          {bezig && !voorbeeld ? "Even geduld..." : "Bekijk de mail"}
         </button>
         <button type="button" onClick={() => setOpen(false)} className={knopLicht}>
           Annuleren
         </button>
       </div>
       {staat?.fout && <p className="rounded-lg bg-primary-50 px-3 py-2 text-sm text-primary-800">{staat.fout}</p>}
+      {voorbeeld && <MailVoorbeeldVenster mails={voorbeeld.mails} bezig={bezig} onVerstuur={verstuur} onSluit={() => zetVoorbeeld(null)} />}
     </form>
   );
 }

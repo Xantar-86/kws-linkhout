@@ -28,6 +28,9 @@ import { gekozenMoment, momentLang, nuInBelgie } from "@/lib/jeugd/afspraak-teks
 import { MomentKiezen } from "@/components/jeugd/Afspraak";
 import { afspraakKiezen } from "@/app/spelers/afspraak-acties";
 import { AandachtInvullen } from "../../Aandacht";
+import { gesprekVan, zichtbaarVoor } from "@/lib/jeugd/trainerbericht";
+import { trainersVan } from "@/lib/jeugd/meldingen";
+import { TrainerGesprek } from "@/components/jeugd/TrainerGesprek";
 
 const STATUS: Record<string, { tekst: string; kleur: string }> = {
   komt: { tekst: "Aanwezig", kleur: "bg-emerald-50 text-emerald-800" },
@@ -47,7 +50,7 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
   if (!m) notFound();
   const s = m.speler;
   const lijst = periodes();
-  const [o, perPeriode, recent, staf, wedstrijden, gesprekken, ongevallen, afspraak, aandacht] = await Promise.all([
+  const [o, perPeriode, recent, staf, wedstrijden, gesprekken, ongevallen, afspraak, aandacht, trainerGesprek, trainerAccounts] = await Promise.all([
     overzicht(m),
     Promise.all(lijst.map((p) => aanwezigheid(p.van, p.tot, [s.id]).then((x) => x.get(s.id)))),
     recenteActiviteiten(s.id, 10),
@@ -58,6 +61,8 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
     laatsteAfspraak(s.id),
     // De aandachtspunten zijn gezondheidsgegevens: enkel voor de ouders, niet voor de speler.
     m.rol === "ouder" ? leesAandacht(s.id) : Promise.resolve(null),
+    gesprekVan(s.id).then((l) => zichtbaarVoor(m.rol === "speler" ? "speler" : "ouders", l)),
+    trainersVan(s.ploegen),
   ]);
   // Het gesprek met de trainer: tonen tot een dag na het afgesproken moment.
   const afgesproken = afspraak ? gekozenMoment(afspraak) : null;
@@ -315,6 +320,25 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
       </div>
 
       <OngevallenBlok spelerId={s.id} voornaam={s.voornaam} jij={jij} ongevallen={ongevallen} />
+
+      {(trainerGesprek.length > 0 || trainerAccounts.length > 0) && (
+        <section id="trainer" className="scroll-mt-24">
+          <Blok titel={jij ? "Berichten met je trainer" : "Berichten met de trainer"}>
+            <p className="text-sm text-inkt-700">
+              {jij
+                ? "Berichten tussen jou en de trainers. Je ouders kunnen dit gesprek ook lezen."
+                : `Berichten tussen de trainers en jullie over ${s.voornaam}. De jeugdcoördinator leest mee.`}{" "}
+              Een nieuw bericht van de trainer krijg je ook per mail.
+            </p>
+            {trainerGesprek.length > 0 && <TrainerGesprek berichten={trainerGesprek} kant={jij ? "speler" : "ouders"} voornaam={s.voornaam} />}
+            <BerichtFormulier
+              spelerId={s.id}
+              naarTrainer
+              knop={trainerGesprek.some((b) => b.van === "trainer") ? "Antwoorden" : "Stuur de trainer een bericht"}
+            />
+          </Blok>
+        </section>
+      )}
 
       <section id="gesprek" className="scroll-mt-24">
         <Blok titel="Gesprek met de jeugdcoördinator">

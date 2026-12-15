@@ -33,6 +33,8 @@ export default function robots(): MetadataRoute.Robots {
           "/alles-online",
           // Persoonlijke evaluatielinks voor spelers en ouders.
           "/evaluatie/",
+          // Persoonlijke links om een trainer te antwoorden.
+          "/bericht/",
           // Mijn KWS, de omgeving voor spelers en ouders, enkel na aanmelden.
           "/mijn-kws",
           // Antwoorden van de server, geen pagina's.

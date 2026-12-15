@@ -22,7 +22,8 @@ import { spondAanmelding, synchroniseer } from "@/lib/jeugd/spond";
 import { adressen, zetCoordinatorMail } from "@/lib/jeugd/vertrouwelijk";
 import { aandachtUitFormulier } from "@/lib/jeugd/aandacht-velden";
 
-export type Staat = { fout?: string; ok?: string; link?: string } | null;
+/** `voorbeeld`: de mails zoals ze zullen vertrekken (bij stap=voorbeeld); er is dan nog niets bewaard of verstuurd. */
+export type Staat = { fout?: string; ok?: string; link?: string; voorbeeld?: { aan: string; onderwerp: string; html: string }[] } | null;
 
 async function basisUrl(): Promise<string> {
   const h = await headers();

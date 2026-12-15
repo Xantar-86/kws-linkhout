@@ -18,7 +18,7 @@ import {
   speler as leesSpeler,
   type Telling,
 } from "@/lib/jeugd/gegevens";
-import { evaluatiesVanSpeler, instellingen, profielVan } from "@/lib/jeugd/evaluatie";
+import { evaluatiesVanSpeler, instellingen, isOpen, profielVan, ronde as leesRonde } from "@/lib/jeugd/evaluatie";
 import { Verslag } from "@/components/jeugd/Verslag";
 import { NaastElkaar } from "@/components/jeugd/NaastElkaar";
 import { Evolutie, Vergelijking, domeinScores } from "@/components/jeugd/Grafieken";
@@ -31,6 +31,9 @@ import { basisUrl } from "@/lib/jeugd/url";
 import { Balk, Kaart, Portret, datumKort, datumLang, tijdstip } from "../../Onderdelen";
 import { alKlaar } from "@/lib/beelden";
 import { TIJDENS, dmj, ongevallenVan, uitersteDatum } from "@/lib/mijn-kws/ongeval";
+import { gesprekVan, markeerGelezen, ontvangersVoor } from "@/lib/jeugd/trainerbericht";
+import { TrainerGesprek } from "@/components/jeugd/TrainerGesprek";
+import { BerichtAanThuis } from "../../BerichtAanThuis";
 
 const STATUS: Record<string, { tekst: string; kleur: string }> = {
   komt: { tekst: "Aanwezig", kleur: "bg-emerald-50 text-emerald-800" },
@@ -62,14 +65,15 @@ function Afwezig({ t }: { t: Telling | undefined }) {
   );
 }
 
-export default async function Fiche({ params }: { params: Promise<{ id: string }> }) {
+export default async function Fiche({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ herinner?: string }> }) {
   const { id } = await params;
+  const { herinner } = await searchParams;
   const ik = await vereisGebruiker();
   const s = await leesSpeler(id);
   if (!s || !magSpeler(ik, s.ploegen)) notFound();
 
   const lijst = periodes();
-  const [alle, namen, perPeriode, recent, aandacht, notities, historiek, evals, toestemmingen, basis, ongevallen] = await Promise.all([
+  const [alle, namen, perPeriode, recent, aandacht, notities, historiek, evals, toestemmingen, basis, ongevallen, gesprek, ontvangers] = await Promise.all([
     ploegen(),
     ploegNamen(),
     Promise.all(lijst.map((p) => aanwezigheid(p.van, p.tot, [s.id]).then((m) => m.get(s.id)))),
@@ -82,7 +86,17 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
     basisUrl(),
     // De club krijgt een ongeval pas als de ouders het ingevulde formulier opladen.
     ongevallenVan(s.id).then((l) => l.filter((o) => o.bestanden.length > 0)),
+    gesprekVan(s.id),
+    ontvangersVoor(ik, s.id),
   ]);
+  // Vanuit "Nog niet ingevuld door spelers" op de trainerspagina: een herinnering staat klaar.
+  const herinnerRonde = herinner ? await leesRonde(herinner) : null;
+  const voorstel =
+    herinnerRonde && isOpen(herinnerRonde) && herinnerRonde.ploegen.some((p) => s.ploegen.includes(p))
+      ? `De evaluatie "${herinnerRonde.naam}" van ${s.voornaam} staat nog open tot ${datumLang(herinnerRonde.open_tot)}. Zou je ze nog willen invullen? Dat kan via de link in de mail van de club of in Mijn KWS.\n\nAlvast bedankt!`
+      : undefined;
+  // Een trainer van de speler heeft de berichten van thuis nu gezien (ze staan deze keer nog als "nieuw").
+  if (gesprek.some((b) => b.van !== "trainer" && !b.gelezen)) await markeerGelezen(ik, s);
   const zijnPloegen = alle.filter((p) => s.ploegen.includes(p.id));
   const naam = `${s.voornaam} ${s.achternaam}`;
   const foto = siteFoto(s);
@@ -312,6 +326,22 @@ export default async function Fiche({ params }: { params: Promise<{ id: string }
         </div>
 
         <div className="grid content-start gap-5">
+          <section id="berichten" className="scroll-mt-6">
+            <Kaart
+              titel="Berichten met speler en ouders"
+              rechts={<span className="text-xs text-inkt-600">ouders{ontvangers.some((o) => o.rol === "speler") ? ` en ${s.voornaam}` : ""} · per mail en in Mijn KWS</span>}
+            >
+              {gesprek.length === 0 ? (
+                <p className="text-sm text-inkt-600">
+                  Nog geen berichten. Wat je hier stuurt, komt als mail bij de ouders{ontvangers.some((o) => o.rol === "speler") ? ` en/of ${s.voornaam}` : ""}, met een knop om te antwoorden.
+                </p>
+              ) : (
+                <TrainerGesprek berichten={gesprek} kant="staf" voornaam={s.voornaam} />
+              )}
+              <BerichtAanThuis spelerId={s.id} voornaam={s.voornaam} ontvangers={ontvangers} eerder={gesprek.length > 0} voorstel={voorstel} />
+            </Kaart>
+          </section>
+
           <Kaart titel="Aanwezigheid" rechts={<span className="text-xs text-inkt-600">volgens Spond, enkel voorbije activiteiten; uitgenodigd bij twee ploegen tegelijk telt een keer</span>}>
             <div className="grid gap-5 sm:grid-cols-3">
               {lijst.map((p, i) => (

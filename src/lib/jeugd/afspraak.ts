@@ -197,6 +197,30 @@ async function context(a: Afspraak) {
 
 export type MailUitkomst = { ok: true; naar: string[]; test: string | null } | { ok: false; reden: string };
 
+/** De mail met de voorgestelde momenten zoals ze zal vertrekken, per adres; er vertrekt niets. */
+export async function voorbeeldVoorstel(
+  a: Pick<Afspraak, "ronde_id" | "speler_id" | "ploeg_id" | "momenten" | "uitleg" | "trainer_naam">,
+  basis: string,
+): Promise<{ aan: string; onderwerp: string; html: string }[] | null> {
+  const c = await context(a as Afspraak);
+  if (!c) return null;
+  return c.naar.map((adr) => {
+    const m = maakVoorstelMail({
+      voornaam: c.s.voornaam,
+      aan: c.aanspreking(adr),
+      ploeg: c.ploeg,
+      ronde: c.r.naam,
+      basis,
+      link: "#voorbeeld",
+      trainer: a.trainer_naam ?? "De trainer",
+      momenten: a.momenten,
+      uitleg: a.uitleg,
+      lang: momentLang,
+    });
+    return { aan: adr, onderwerp: m.onderwerp, html: m.html };
+  });
+}
+
 /** Na een nieuw voorstel: mail naar de ouders en een melding in Mijn KWS. */
 export async function meldVoorstel(a: Afspraak, basis: string): Promise<MailUitkomst> {
   try {

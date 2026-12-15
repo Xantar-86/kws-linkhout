@@ -2,14 +2,26 @@
 
 import { useActionState, useState } from "react";
 import { MessageSquare, Send } from "lucide-react";
-import { berichtSturen, type Staat } from "./acties";
+import { berichtSturen, trainerBerichtSturen, type Staat } from "./acties";
 
-/** Het formulier om de jeugdcoördinator te schrijven, of te reageren op een gesprek. */
-export function BerichtFormulier({ spelerId, evaluatieId, knop, open = false }: { spelerId: string; evaluatieId?: string; knop: string; open?: boolean }) {
+/** Het formulier om de jeugdcoördinator (of met `naarTrainer` de trainer) te schrijven, of te reageren op een gesprek. */
+export function BerichtFormulier({
+  spelerId,
+  evaluatieId,
+  knop,
+  open = false,
+  naarTrainer = false,
+}: {
+  spelerId: string;
+  evaluatieId?: string;
+  knop: string;
+  open?: boolean;
+  naarTrainer?: boolean;
+}) {
   const [zichtbaar, zet] = useState(open);
   const [sleutel, nieuw] = useState(0);
   const [staat, actie, bezig] = useActionState(async (vorige: Staat, form: FormData) => {
-    const r = await berichtSturen(vorige, form);
+    const r = await (naarTrainer ? trainerBerichtSturen : berichtSturen)(vorige, form);
     if (r?.ok) {
       nieuw((x) => x + 1);
       if (!open) zet(false);

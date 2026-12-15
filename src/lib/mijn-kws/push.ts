@@ -22,7 +22,7 @@ export function publiekeSleutel(): string | null {
   return process.env.VAPID_PUBLIC_KEY?.trim() || null;
 }
 
-function klaar(): boolean {
+export function pushKlaar(): boolean {
   const pub = publiekeSleutel();
   const priv = process.env.VAPID_PRIVATE_KEY?.trim();
   if (!pub || !priv) return false;
@@ -57,7 +57,7 @@ export async function verwijderToestel(accountId: string, endpoint: string): Pro
 }
 
 /** De accounts die deze speler in Mijn KWS zien (ouders, en de speler zelf vanaf U15). */
-async function accountsVan(spelerId: string): Promise<{ voornaam: string; accounts: string[] }> {
+async function accountsVan(spelerId: string, rollen?: ("ouder" | "speler")[]): Promise<{ voornaam: string; accounts: string[] }> {
   const { data } = await db().from("jeugd_spelers").select(SPELER_VELDEN).eq("id", spelerId).maybeSingle();
   if (!data) return { voornaam: "", accounts: [] };
   const s = metContacten(data);
@@ -69,7 +69,7 @@ async function accountsVan(spelerId: string): Promise<{ voornaam: string; accoun
   // Dezelfde regel als bij het aanmelden: enkel wie de speler echt mag zien.
   const uit: string[] = [];
   for (const a of accounts ?? []) {
-    if ((await spelersVanAdres(a.email as string)).some((m) => m.speler.id === spelerId)) uit.push(a.id as string);
+    if ((await spelersVanAdres(a.email as string)).some((m) => m.speler.id === spelerId && (!rollen || rollen.includes(m.rol)))) uit.push(a.id as string);
   }
   return { voornaam: s.voornaam, accounts: uit };
 }
@@ -93,6 +93,11 @@ export const MELDINGEN = {
     tekst: `${ronde} voor ${voornaam}. Vul ze in via Mijn KWS of de link in je mail.`,
     pad: `/mijn-kws/speler/${spelerId}`,
   }),
+  trainer: (spelerId: string, van: string) => (voornaam: string): Melding => ({
+    titel: `Bericht van ${van}`,
+    tekst: `Over ${voornaam}. Lees het en antwoord in Mijn KWS.`,
+    pad: `/mijn-kws/speler/${spelerId}#trainer`,
+  }),
   afspraak: (spelerId: string) => (voornaam: string): Melding => ({
     titel: "Gesprek met de trainer",
     tekst: `De trainer stelt een paar momenten voor een gesprek over ${voornaam} voor. Kies er een in Mijn KWS.`,
@@ -106,12 +111,17 @@ export const MELDINGEN = {
  * dat niemand dezelfde melding twee keer krijgt. Faalt stil: een melding mag
  * nooit een actie van de trainer of coördinator tegenhouden.
  */
-export async function meldOverSpeler(spelerId: string, sleutel: string, maak: (voornaam: string) => Melding): Promise<void> {
+export async function meldOverSpeler(
+  spelerId: string,
+  sleutel: string,
+  maak: (voornaam: string) => Melding,
+  rollen?: ("ouder" | "speler")[],
+): Promise<void> {
   try {
-    const { voornaam, accounts } = await accountsVan(spelerId);
+    const { voornaam, accounts } = await accountsVan(spelerId, rollen);
     if (!accounts.length) return;
     const m = maak(voornaam);
-    const push = klaar();
+    const push = pushKlaar();
     for (const account of accounts) {
       const { data: nieuw } = await db()
         .from("profiel_meldingen")

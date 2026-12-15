@@ -7,7 +7,7 @@ import { magPloeg, vereisGebruiker } from "@/lib/jeugd/toegang";
 import { evaluatieVanSpeler, evaluatieVanToken, ronde as leesRonde } from "@/lib/jeugd/evaluatie";
 import { basisUrl } from "@/lib/jeugd/url";
 import { DUREN, MAX_MOMENTEN, MOMENT, voorbij, type Moment } from "@/lib/jeugd/afspraak-tekst";
-import { MAX_KEUZES, MAX_VOORSTELLEN, afspraakVan, meldKeuze, meldVoorstel, type Afspraak } from "@/lib/jeugd/afspraak";
+import { MAX_KEUZES, MAX_VOORSTELLEN, afspraakVan, meldKeuze, meldVoorstel, voorbeeldVoorstel, type Afspraak } from "@/lib/jeugd/afspraak";
 import { huidigAccount, mijnSpeler } from "@/lib/mijn-kws/toegang";
 import type { Staat } from "./acties";
 
@@ -37,6 +37,17 @@ export async function afspraakVoorstellen(_vorige: Staat, form: FormData): Promi
   momenten.sort((a, b) => a.op.localeCompare(b.op));
   const duur = Number(form.get("duur"));
   const uitleg = String(form.get("uitleg") ?? "").trim().slice(0, 1000) || null;
+
+  // Eerst bekijken: de mail zoals ze zal vertrekken, nog niets bewaard of verstuurd.
+  if (form.get("stap") === "voorbeeld") {
+    const mails = await voorbeeldVoorstel(
+      { ronde_id: r.id, speler_id: spelerId, ploeg_id: tr.ploeg_id, momenten, uitleg, trainer_naam: ik.naam },
+      await basisUrl(),
+    );
+    if (!mails) return { fout: "De evaluatie van de ouders is niet gevonden." };
+    if (!mails.length) return { fout: "Er staat geen mailadres van de ouders in Spond. Bel hen zelf om een moment af te spreken." };
+    return { voorbeeld: mails };
+  }
 
   const oud = await afspraakVan(r.id, spelerId);
   if (oud && oud.versie >= MAX_VOORSTELLEN) return { fout: "Je stelde al heel wat keer momenten voor. Bel de ouders om samen een moment te kiezen." };
