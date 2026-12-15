@@ -152,13 +152,20 @@ export async function meldEvaluatieIngevuld(o: {
   spelerId: string;
   voornaam: string;
   rol: "speler" | "ouders";
+  /** Vullen de ouders apart in: de naam van de ouder die indiende. */
+  ouder?: string | null;
 }): Promise<void> {
   try {
     if (!o.ploegId) return;
     const trainers = (await trainersVan([o.ploegId])).filter((t) => t.melding_evaluaties !== "uit");
     if (!trainers.length) return;
     const m: Melding = {
-      titel: o.rol === "ouders" ? `Ouders van ${o.voornaam} vulden de evaluatie in` : `${o.voornaam} vulde de evaluatie in`,
+      titel:
+        o.rol !== "ouders"
+          ? `${o.voornaam} vulde de evaluatie in`
+          : o.ouder
+            ? `${o.ouder}, ouder van ${o.voornaam}, vulde de evaluatie in`
+            : `Ouders van ${o.voornaam} vulden de evaluatie in`,
       tekst: o.ronde,
       pad: `/spelers/evaluaties/${o.rondeId}`,
     };

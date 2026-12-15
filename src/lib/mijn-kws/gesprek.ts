@@ -4,6 +4,7 @@ import { vertrouwelijkeTekst } from "@/lib/jeugd/vertrouwelijk";
 import { BERICHTEN_PER_DAG, berichtenVanSpelers, berichtenVoor, meldReactie, type Bericht } from "@/lib/jeugd/antwoord";
 import { CLUB_ADRES } from "@/lib/jeugd/clubmail";
 import type { MijnSpeler } from "./toegang";
+import { isApart } from "@/lib/jeugd/apart";
 
 /**
  * Het gesprek met de jeugdcoördinator in Mijn KWS.
@@ -17,14 +18,24 @@ import type { MijnSpeler } from "./toegang";
 export type Opmerkingsgesprek = { evaluatieId: string; ronde: string; opmerking: string; ingediend: string | null; berichten: Bericht[] };
 export type Gesprekken = { opmerkingen: Opmerkingsgesprek[]; eigen: Bericht[] };
 
-export async function gesprekkenVan(m: MijnSpeler): Promise<Gesprekken> {
-  const [evals, eigen] = await Promise.all([
+/**
+ * adres: het mailadres van wie aangemeld is. Vullen de ouders apart in
+ * (gescheiden ouders), dan ziet een ouder enkel zijn eigen opmerkingen en de
+ * berichten die hij schreef of kreeg, niet die van de andere ouder.
+ */
+export async function gesprekkenVan(m: MijnSpeler, adres: string): Promise<Gesprekken> {
+  const ik = adres.trim().toLowerCase();
+  const apart = m.rol === "ouder" && isApart(m.speler);
+  const [evals, alle] = await Promise.all([
     m.rol === "ouder" ? evaluatiesVanSpeler(m.speler.id) : Promise.resolve([]),
     berichtenVanSpelers([m.speler.id]).then((x) => x.get(m.speler.id) ?? []),
   ]);
+  const eigen = apart
+    ? alle.filter((b) => (b.van === "club" ? !b.naar?.length || b.naar.includes(ik) : !b.adres || b.adres === ik))
+    : alle;
   const metOpmerking = evals
-    .map((x) => ({ ronde: x.ronde, e: x.ouders }))
-    .filter((x) => x.e?.ingediend && vertrouwelijkeTekst(x.e.antwoorden));
+    .flatMap((x) => x.alleOuders.filter((e) => !e.ouder || e.ouder === ik).map((e) => ({ ronde: x.ronde, e })))
+    .filter((x) => x.e.ingediend && vertrouwelijkeTekst(x.e.antwoorden));
   const berichten = await berichtenVoor(metOpmerking.map((x) => x.e!.id));
   return {
     opmerkingen: metOpmerking
@@ -54,9 +65,9 @@ export type Resultaat = { ok: boolean; bericht: string };
  * het een reactie op een opmerking; die gaat dan weer open. De coördinatoren
  * krijgen een melding.
  */
-export async function stuurNaarClub(o: { m: MijnSpeler; tekst: string; naam: string | null; evaluatieId?: string; basis: string }): Promise<Resultaat> {
+export async function stuurNaarClub(o: { m: MijnSpeler; adres: string; tekst: string; naam: string | null; evaluatieId?: string; basis: string }): Promise<Resultaat> {
   const sinds = new Date(Date.now() - 864e5).toISOString();
-  const g = await gesprekkenVan(o.m);
+  const g = await gesprekkenVan(o.m, o.adres);
   const recent = [...g.eigen, ...g.opmerkingen.flatMap((x) => x.berichten)].filter((b) => b.van === "ouders" && b.aangemaakt >= sinds).length;
   if (recent >= BERICHTEN_PER_DAG)
     return { ok: false, bericht: `Je stuurde vandaag al ${BERICHTEN_PER_DAG} berichten. Probeer het morgen opnieuw of mail naar ${CLUB_ADRES}.` };
@@ -69,7 +80,11 @@ export async function stuurNaarClub(o: { m: MijnSpeler; tekst: string; naam: str
   }
   const { error } = await db()
     .from("jeugd_berichten")
-    .insert(o.evaluatieId ? { evaluatie_id: o.evaluatieId, van: "ouders", tekst: o.tekst, door: o.naam } : { speler_id: o.m.speler.id, van: "ouders", tekst: o.tekst, door: o.naam });
+    .insert(
+      o.evaluatieId
+        ? { evaluatie_id: o.evaluatieId, van: "ouders", tekst: o.tekst, door: o.naam, adres: o.adres.trim().toLowerCase() }
+        : { speler_id: o.m.speler.id, van: "ouders", tekst: o.tekst, door: o.naam, adres: o.adres.trim().toLowerCase() },
+    );
   if (error) return { ok: false, bericht: "Bewaren mislukt. Probeer het later opnieuw." };
   if (o.evaluatieId)
     await db().from("jeugd_evaluaties").update({ vertrouwelijk_afgehandeld: null, vertrouwelijk_afgehandeld_door: null }).eq("id", o.evaluatieId);

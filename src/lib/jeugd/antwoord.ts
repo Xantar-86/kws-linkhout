@@ -60,11 +60,13 @@ export type Bericht = {
   tekst: string;
   door: string | null;
   naar: string[];
+  /** Bij een bericht van thuis vanuit Mijn KWS: het adres van wie het schreef. */
+  adres: string | null;
   aangemaakt: string;
   afgehandeld: string | null;
   afgehandeld_door: string | null;
 };
-const VELDEN = "id, evaluatie_id, speler_id, van, tekst, door, naar, aangemaakt, afgehandeld, afgehandeld_door";
+const VELDEN = "id, evaluatie_id, speler_id, van, tekst, door, naar, adres, aangemaakt, afgehandeld, afgehandeld_door";
 
 /** Alle berichten per evaluatie, oudste eerst. */
 export async function berichtenVoor(evaluatieIds: string[]): Promise<Map<string, Bericht[]>> {
@@ -102,8 +104,10 @@ export type Ontvanger = { adres: string; naam: string; kreegLink: boolean };
 /**
  * Naar wie het antwoord kan: de ouders van de speler (en de speler zelf als
  * hij een eigen adres heeft). Wie de link van de ouders kreeg, staat eerst.
+ * Vulde een ouder apart in (gescheiden ouders), dan enkel die ouder: het
+ * antwoord op zijn opmerking gaat niet naar de andere.
  */
-export async function ontvangers(e: { ronde_id: string | null; speler_id: string }): Promise<Ontvanger[]> {
+export async function ontvangers(e: { ronde_id: string | null; speler_id: string; ouder?: string | null }): Promise<Ontvanger[]> {
   const [s, { data }] = await Promise.all([
     leesSpeler(e.speler_id),
     e.ronde_id
@@ -127,6 +131,7 @@ export async function ontvangers(e: { ronde_id: string | null; speler_id: string
   for (const a of kreeg) voeg(a, s?.ouders.find((o) => o.email?.trim().toLowerCase() === a)?.naam || "ouder");
   for (const o of s?.ouders ?? []) voeg(o.email, o.naam || "ouder");
   if (s?.email) voeg(s.email, `${s.voornaam} zelf`);
+  if (e.ouder) return [...uit.values()].filter((o) => o.adres === e.ouder);
   return [...uit.values()];
 }
 

@@ -60,7 +60,14 @@ export async function mailsVandaag(): Promise<number> {
 export type PloegPlan = { mails: ClubMailPlan[]; zonderAdres: string[]; spelers: number };
 
 /** Welke mails een ploeg nog nodig heeft. */
-export async function planVoorPloeg(r: Ronde, ploegId: string, ploegKort: string | undefined, basis: string, al: MailRij[]): Promise<PloegPlan> {
+export async function planVoorPloeg(
+  r: Ronde,
+  ploegId: string,
+  ploegKort: string | undefined,
+  basis: string,
+  al: MailRij[],
+  enkelSpeler?: string,
+): Promise<PloegPlan> {
   const [evals, { data, error }, { data: ploegRijen, error: ploegFout }] = await Promise.all([
     evaluatiesVanRonde(r.id, ploegId),
     db().from("jeugd_spelers").select(SPELER_VELDEN).contains("ploegen", [ploegId]).range(0, 4999),
@@ -73,11 +80,15 @@ export async function planVoorPloeg(r: Ronde, ploegId: string, ploegKort: string
   const zelf = (s: Speler) => doetZelfMee(jongsteU(s.ploegen.map((p) => volgorde.get(p)).filter((v): v is number => v !== undefined)));
   const spelers = new Map((data ?? []).map((rij) => { const s = metContacten(rij); return [s.id, s] as const; }));
   const verstuurd = new Set(al.filter((m) => m.status !== "fout").map((m) => `${m.speler_id}|${m.adres}`));
-  const perSpeler = new Map<string, { speler?: string; ouders?: string; groep?: string }>();
+  const perSpeler = new Map<string, { speler?: string; ouders?: string; perOuder?: Map<string, string>; groep?: string }>();
   for (const e of evals) {
     if ((e.rol !== "speler" && e.rol !== "ouders") || !e.token) continue;
+    if (enkelSpeler && e.speler_id !== enkelSpeler) continue;
     const x = perSpeler.get(e.speler_id) ?? {};
-    x[e.rol] = `${basis}/evaluatie/${e.token}`;
+    const link = `${basis}/evaluatie/${e.token}`;
+    // Apart invullen: elke ouder zijn eigen link.
+    if (e.rol === "ouders" && e.ouder) x.perOuder = (x.perOuder ?? new Map()).set(e.ouder, link);
+    else x[e.rol] = link;
     x.groep = e.groep;
     perSpeler.set(e.speler_id, x);
   }
@@ -95,7 +106,8 @@ export async function planVoorPloeg(r: Ronde, ploegId: string, ploegKort: string
       groep: (l.groep as ClubMailPlan["groep"]) ?? groepVanPloeg(ploegKort),
       gesprek: gesprekVoor(r, sid),
       spelerLink: l.speler,
-      oudersLink: l.ouders,
+      oudersLink: l.perOuder?.size ? undefined : l.ouders,
+      oudersLinks: l.perOuder,
       al: verstuurd,
     });
     mails.push(...plan.mails);
@@ -108,16 +120,28 @@ export async function planVoorPloeg(r: Ronde, ploegId: string, ploegKort: string
 
 export type VerstuurResultaat = { ok: boolean; bericht: string };
 
-/** Verstuurt alle openstaande mails van één ploeg in één keer, of niets. */
-export async function verstuurPloeg(o: { r: Ronde; ploegId: string; ploegKort: string; basis: string; tot: string; door: string }): Promise<VerstuurResultaat> {
+/**
+ * Verstuurt alle openstaande mails van één ploeg in één keer, of niets. Met
+ * enkelSpeler enkel die van één speler (bv. de tweede ouder die een eigen link
+ * krijgt nadat de ouders apart zijn gaan invullen).
+ */
+export async function verstuurPloeg(o: {
+  r: Ronde;
+  ploegId: string;
+  ploegKort: string;
+  basis: string;
+  tot: string;
+  door: string;
+  enkelSpeler?: string;
+}): Promise<VerstuurResultaat> {
   const sleutel = process.env.RESEND_API_KEY;
   if (!sleutel) return { ok: false, bericht: "RESEND_API_KEY ontbreekt: er kan niets verstuurd worden." };
   const test = testAdres();
   if (isDemo(o.ploegId) && !test) return { ok: false, bericht: "Dit is een demoploeg: daar vertrekken geen echte mails." };
 
-  await zorgVoorEvaluaties(o.r, o.ploegId);
+  await zorgVoorEvaluaties(o.r, o.ploegId, o.enkelSpeler);
   const al = await mailsVanRonde(o.r.id);
-  const plan = await planVoorPloeg(o.r, o.ploegId, o.ploegKort, o.basis, al);
+  const plan = await planVoorPloeg(o.r, o.ploegId, o.ploegKort, o.basis, al, o.enkelSpeler);
   if (!plan.mails.length) {
     return {
       ok: true,

@@ -31,7 +31,10 @@ export async function berichtVersturen(spelerId: string, naar: string[], tekst: 
     const id = r.berichtId;
     const sid = String(spelerId);
     // De ouders zien het gesprek altijd in Mijn KWS; de speler enkel als het ook naar hem ging.
-    after(() => meldOverSpeler(sid, `trainer:${id}`, MELDINGEN.trainer(sid, ik.naam), r.naarSpeler ? undefined : ["ouder"]));
+    // Ouders die apart invullen: enkel wie het bericht kreeg, krijgt de melding.
+    after(() =>
+      meldOverSpeler(sid, `trainer:${id}`, MELDINGEN.trainer(sid, ik.naam), r.naarSpeler ? undefined : ["ouder"], r.apart ? r.naar : undefined),
+    );
     revalidatePath(`/spelers/speler/${sid}`);
     revalidatePath("/spelers/trainer");
   }

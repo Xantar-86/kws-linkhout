@@ -26,9 +26,9 @@ export default async function MijnKws() {
 
   const gezin = await spelersVanAdres(ik.email);
   const [overzichten, wedstrijden, gesprekken] = await Promise.all([
-    Promise.all(gezin.map(overzicht)),
+    Promise.all(gezin.map((m) => overzicht(m, ik.email))),
     Promise.all(gezin.map(wedstrijdBron)),
-    Promise.all(gezin.map(gesprekkenVan)),
+    Promise.all(gezin.map((m) => gesprekkenVan(m, ik.email))),
   ]);
   const zelf = gezin.find((m) => m.rol === "speler");
   const ouder = gezin.flatMap((m) => m.speler.ouders).find((o) => o.email && normaal(o.email) === ik.email);

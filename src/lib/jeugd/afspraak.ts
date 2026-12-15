@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/supabase";
 import { CLUB_ADRES, MAILS_PER_DAG, maakBevestigingMail, maakKeuzeMail, maakVoorstelMail } from "./clubmail";
-import { evaluatieVanSpeler, ronde as leesRonde } from "./evaluatie";
+import { oudersVanSpeler, ronde as leesRonde } from "./evaluatie";
 import { speler as leesSpeler } from "./gegevens";
 import { isDemo } from "./demo";
 import { agenda, gekozenMoment, momentLang, type Moment } from "./afspraak-tekst";
@@ -188,11 +188,14 @@ async function context(a: Afspraak) {
   const [r, ouders, oudersEval, { data: ploeg }] = await Promise.all([
     leesRonde(a.ronde_id),
     oudersVan(a.ronde_id, a.speler_id),
-    evaluatieVanSpeler(a.ronde_id, a.speler_id, "ouders"),
+    oudersVanSpeler(a.ronde_id, a.speler_id),
     a.ploeg_id ? db().from("jeugd_ploegen").select("kort").eq("id", a.ploeg_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
-  if (!r || !ouders || !oudersEval?.token) return null;
-  return { r, ...ouders, token: oudersEval.token, ploeg: (ploeg?.kort as string | undefined) ?? "jeugd" };
+  const gewoon = oudersEval.find((e) => !e.ouder && e.token) ?? oudersEval.find((e) => e.token);
+  if (!r || !ouders || !gewoon?.token) return null;
+  // Vullen de ouders apart in, dan opent elke ouder het gesprek via de eigen link.
+  const token = (adr: string) => oudersEval.find((e) => e.ouder === adr && e.token)?.token ?? gewoon.token!;
+  return { r, ...ouders, token, ploeg: (ploeg?.kort as string | undefined) ?? "jeugd" };
 }
 
 export type MailUitkomst = { ok: true; naar: string[]; test: string | null } | { ok: false; reden: string };
@@ -227,7 +230,6 @@ export async function meldVoorstel(a: Afspraak, basis: string): Promise<MailUitk
     const c = await context(a);
     if (!c) return { ok: false, reden: "evaluatie van de ouders niet gevonden" };
     await meldOverSpeler(a.speler_id, `afspraak:${a.id}:${a.versie}`, MELDINGEN.afspraak(a.speler_id));
-    const link = `${basis}/evaluatie/${c.token}#gesprek`;
     const uit = await stuur({
       rondeId: a.ronde_id,
       spelerId: a.speler_id,
@@ -242,7 +244,7 @@ export async function meldVoorstel(a: Afspraak, basis: string): Promise<MailUitk
           ploeg: c.ploeg,
           ronde: c.r.naam,
           basis,
-          link,
+          link: `${basis}/evaluatie/${c.token(adr)}#gesprek`,
           trainer: a.trainer_naam ?? "De trainer",
           momenten: a.momenten,
           uitleg: a.uitleg,
@@ -316,7 +318,7 @@ export async function meldKeuze(a: Afspraak, basis: string): Promise<{ ouders: M
           ploeg: c.ploeg,
           ronde: c.r.naam,
           basis,
-          link: `${basis}/evaluatie/${c.token}#gesprek`,
+          link: `${basis}/evaluatie/${c.token(adr)}#gesprek`,
           trainer: a.trainer_naam ?? "de trainer",
           moment: m,
           duur: a.duur,

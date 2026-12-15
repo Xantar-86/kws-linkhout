@@ -52,6 +52,8 @@ export type Opmerking = {
   ronde_id: string;
   speler_id: string;
   ploeg_id: string | null;
+  /** Vullen de ouders apart in: het adres van de ouder die dit schreef. */
+  ouder: string | null;
   tekst: string;
   ingevuld_door: string | null;
   ingediend: string;
@@ -64,6 +66,7 @@ type Rij = {
   ronde_id: string;
   speler_id: string;
   ploeg_id: string | null;
+  ouder: string | null;
   antwoorden: Antwoorden;
   ingevuld_door: string | null;
   ingediend: string;
@@ -76,7 +79,7 @@ export async function opmerkingen(ik: Gebruiker): Promise<Opmerking[]> {
   if (!leestVertrouwelijk(ik)) return [];
   const { data, error } = await db()
     .from("jeugd_evaluaties")
-    .select("id, ronde_id, speler_id, ploeg_id, antwoorden, ingevuld_door, ingediend, vertrouwelijk_afgehandeld, vertrouwelijk_afgehandeld_door")
+    .select("id, ronde_id, speler_id, ploeg_id, ouder, antwoorden, ingevuld_door, ingediend, vertrouwelijk_afgehandeld, vertrouwelijk_afgehandeld_door")
     .eq("rol", "ouders")
     .not("ingediend", "is", null)
     .not(`antwoorden->teksten->>${VERTROUWELIJK_ID}`, "is", null)
@@ -91,6 +94,7 @@ export async function opmerkingen(ik: Gebruiker): Promise<Opmerking[]> {
       ronde_id: r.ronde_id,
       speler_id: r.speler_id,
       ploeg_id: r.ploeg_id,
+      ouder: r.ouder,
       tekst: vertrouwelijkeTekst(r.antwoorden),
       ingevuld_door: r.ingevuld_door,
       ingediend: r.ingediend,

@@ -4,7 +4,21 @@ import { magMailen, magPloeg } from "@/lib/jeugd/toegang";
 import { mailsVanRonde, mailsVandaag, planVoorPloeg, type MailRij, type PloegPlan } from "@/lib/jeugd/clubmail-versturen";
 import { MAILS_PER_DAG, maakClubMail, type ClubMailPlan } from "@/lib/jeugd/clubmail";
 import { SPELER_VELDEN, metContacten, siteFoto, type Speler } from "@/lib/jeugd/gegevens";
-import { evaluatiesVanRonde, gesprekVoor, isKeeper, isOpen, status, vandaag, zorgVoorEvaluaties, type Evaluatie } from "@/lib/jeugd/evaluatie";
+import {
+  evaluatiesVanRonde,
+  gesprekVoor,
+  groepeer,
+  isKeeper,
+  isOpen,
+  oudersGesprek,
+  oudersStatus,
+  status,
+  vandaag,
+  zorgVoorEvaluaties,
+  type Evaluatie,
+  type PerRol,
+} from "@/lib/jeugd/evaluatie";
+import { naamVanOuder } from "@/lib/jeugd/apart";
 import { KEEPER_VANAF, groepVanPloeg, type Groep } from "@/lib/jeugd/vragen";
 import type { Uitnodiging } from "@/lib/jeugd/uitnodiging";
 import { basisUrl } from "@/lib/jeugd/url";
@@ -65,8 +79,7 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
     basisUrl(),
   ]);
   const spelers = new Map((spelersData ?? []).map((rij) => { const s = metContacten(rij); return [s.id, s] as const; }));
-  const perSpeler = new Map<string, Partial<Record<Evaluatie["rol"], Evaluatie>>>();
-  for (const e of evals) perSpeler.set(e.speler_id, { ...perSpeler.get(e.speler_id), [e.rol]: e });
+  const perSpeler = groepeer(evals);
   const open = isOpen(r);
   const tot = datumLang(r.open_tot);
   const heeftAntwoorden = evals.some((e) => status(e) !== "leeg");
@@ -127,11 +140,12 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
         const rijen = [...perSpeler.entries()]
           .filter(([, v]) => (v.trainer ?? v.speler ?? v.ouders)?.ploeg_id === ploegId)
           .map(([sid, v]) => ({ s: spelers.get(sid), v }))
-          .filter((x): x is { s: Speler; v: Partial<Record<Evaluatie["rol"], Evaluatie>> } => Boolean(x.s))
+          .filter((x): x is { s: Speler; v: PerRol } => Boolean(x.s))
           .sort((a, b) => `${a.s.voornaam} ${a.s.achternaam}`.localeCompare(`${b.s.voornaam} ${b.s.achternaam}`, "nl"));
-        const klaar = (rol: Evaluatie["rol"]) => rijen.filter((x) => x.v[rol]?.ingediend).length;
+        const klaar = (rol: Evaluatie["rol"]) =>
+          rijen.filter((x) => (rol === "ouders" ? oudersStatus(x.v.alleOuders) === "ingediend" : x.v[rol]?.ingediend)).length;
         const opVraag = r.gesprek === "op_vraag";
-        const oudersWillen = (v: Partial<Record<Evaluatie["rol"], Evaluatie>>) => Boolean(v.ouders?.ingediend && v.ouders.antwoorden?.gesprek?.wil);
+        const oudersWillen = (v: PerRol) => oudersGesprek(v.alleOuders).wil;
         const gesprekken = rijen.filter(({ s, v }) => gesprekVoor(r, s.id) === "verplicht" || oudersWillen(v)).length;
         const ploegNaam = kort.get(ploegId) ?? "Ploeg";
         const ploegGroep = groepVanPloeg(kort.get(ploegId));
@@ -250,19 +264,23 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
                       )}
                     </div>
                     <div className="grid gap-1">
-                      <span className="flex items-center gap-2 text-xs text-inkt-600">
-                        Ouders <Chip s={status(v.ouders)} />
-                        {opVraag && v.ouders?.ingediend && v.ouders.antwoorden?.gesprek && (
-                          <span
-                            className={`rounded-md px-2 py-0.5 text-xs font-medium ${
-                              v.ouders.antwoorden.gesprek.wil ? "bg-amber-100 text-amber-900" : "bg-zand-100 text-inkt-700"
-                            }`}
-                          >
-                            {v.ouders.antwoorden.gesprek.wil ? "Willen gesprek" : "Geen gesprek nodig"}
-                          </span>
-                        )}
-                      </span>
-                      {open && plan && zonderAdres.has(naam) && v.ouders?.token && (
+                      {v.alleOuders.length > 1 ? (
+                        <>
+                          <span className="text-xs text-inkt-600">Ouders, apart</span>
+                          {v.alleOuders.map((e) => (
+                            <span key={e.id} className="flex flex-wrap items-center gap-2 text-xs text-inkt-700">
+                              {naamVanOuder(s, e.ouder)} <Chip s={status(e)} />
+                              {opVraag && e.ingediend && e.antwoorden?.gesprek && <GesprekLabel wil={Boolean(e.antwoorden.gesprek.wil)} />}
+                            </span>
+                          ))}
+                        </>
+                      ) : (
+                        <span className="flex items-center gap-2 text-xs text-inkt-600">
+                          Ouders <Chip s={status(v.ouders)} />
+                          {opVraag && v.ouders?.ingediend && v.ouders.antwoorden?.gesprek && <GesprekLabel wil={Boolean(v.ouders.antwoorden.gesprek.wil)} />}
+                        </span>
+                      )}
+                      {open && plan && zonderAdres.has(naam) && v.alleOuders.length === 1 && v.ouders?.token && (
                         <LinkKnoppen
                           link={`${basis}/evaluatie/${v.ouders.token}`}
                           bericht={`Dag, hier zijn de vragen voor de ouders bij de evaluatie van ${s.voornaam} bij KWS Linkhout. Graag invullen tegen ${tot}:`}
@@ -295,5 +313,13 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
         </Kaart>
       )}
     </div>
+  );
+}
+
+function GesprekLabel({ wil }: { wil: boolean }) {
+  return (
+    <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${wil ? "bg-amber-100 text-amber-900" : "bg-zand-100 text-inkt-700"}`}>
+      {wil ? "Willen gesprek" : "Geen gesprek nodig"}
+    </span>
   );
 }

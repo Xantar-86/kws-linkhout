@@ -11,6 +11,10 @@ import { bouwMail } from "./uitnodiging";
  * - de ouders krijgen de vragen voor de ouders, maar enkel de eerste ouder met
  *   een mailadres (eerst Spond, dan wie op de fiche toegevoegd werd).
  * Zo blijft het aantal mails zo klein mogelijk (Resend telt per mail).
+ *
+ * Vullen de ouders apart in (gescheiden ouders, zie lib/jeugd/apart), dan
+ * krijgt elke ouder een eigen mail met een eigen link voor de ouders, en
+ * beiden de link van de speler als die niet zelf meedoet.
  */
 
 export const MAILS_PER_DAG = 80;
@@ -30,6 +34,8 @@ export type ClubMailPlan = {
   groep: Groep;
   gesprek: Gesprek;
   links: { speler?: string; ouders?: string };
+  /** De ouders vullen apart in: de mail zegt dat de andere ouder een eigen link kreeg. */
+  apart?: boolean;
 };
 
 export type ClubMailContext = { ploeg: string; ronde: string; tot: string; basis: string; vertrouwelijk: boolean };
@@ -63,21 +69,27 @@ export function planVoorSpeler(o: {
   gesprek: Gesprek;
   spelerLink?: string;
   oudersLink?: string;
+  /** Apart invullen: de link voor de ouders per adres. Dan krijgt elke ouder hier een mail. */
+  oudersLinks?: Map<string, string>;
   al: Set<string>;
 }): { mails: ClubMailPlan[]; zonderAdres: boolean } {
   const eigen = o.zelf ? adres(o.email) : null;
+  const apart = Boolean(o.oudersLinks?.size);
   const ouders = new Map<string, string>();
   for (const p of o.ouders) {
     const a = adres(p.email);
     // Zonder echte voornaam (bv. "Ouder" of "Mama") gewoon "Dag,".
     const voornaam = (p.naam ?? "").trim().split(/\s+/)[0] ?? "";
-    // Maar één ouder per speler (de eerste met een mailadres): zo blijft het aantal mails laag.
-    // Deelt de speler zijn adres met die ouder, dan komen beide links in dezelfde mail.
-    if (a && !ouders.size) ouders.set(a, /^(ouder|mama|papa|moeder|vader|mams|paps)$/i.test(voornaam) ? "" : voornaam);
+    const aan = /^(ouder|mama|papa|moeder|vader|mams|paps)$/i.test(voornaam) ? "" : voornaam;
+    if (!a || ouders.has(a)) continue;
+    // Apart: elke ouder met een eigen link. Anders maar één ouder per speler (de eerste met een
+    // mailadres): zo blijft het aantal mails laag. Deelt de speler zijn adres met die ouder, dan
+    // komen beide links in dezelfde mail.
+    if (apart ? o.oudersLinks!.has(a) : !ouders.size) ouders.set(a, aan);
   }
   const perAdres = new Map<string, ClubMailPlan>();
   const voeg = (a: string, aan: string, naarSpeler: boolean, soort: "speler" | "ouders", link: string) => {
-    const m = perAdres.get(a) ?? { spelerId: o.spelerId, voornaam: o.voornaam, adres: a, aan, naarSpeler, groep: o.groep, gesprek: o.gesprek, links: {} };
+    const m = perAdres.get(a) ?? { spelerId: o.spelerId, voornaam: o.voornaam, adres: a, aan, naarSpeler, groep: o.groep, gesprek: o.gesprek, links: {}, apart };
     m.links[soort] = link;
     perAdres.set(a, m);
   };
@@ -91,11 +103,12 @@ export function planVoorSpeler(o: {
       if (enig) voeg(enig, "", false, "speler", o.spelerLink);
     }
   }
-  if (o.oudersLink) for (const [a, aan] of ouders) voeg(a, aan, false, "ouders", o.oudersLink);
+  if (apart) for (const [a, aan] of ouders) voeg(a, aan, false, "ouders", o.oudersLinks!.get(a)!);
+  else if (o.oudersLink) for (const [a, aan] of ouders) voeg(a, aan, false, "ouders", o.oudersLink);
   const nodig = [...perAdres.values()];
   return {
     mails: nodig.filter((m) => !o.al.has(`${o.spelerId}|${m.adres}`)),
-    zonderAdres: nodig.length === 0 && Boolean(o.spelerLink || o.oudersLink),
+    zonderAdres: nodig.length === 0 && Boolean(o.spelerLink || o.oudersLink || apart),
   };
 }
 
@@ -104,6 +117,7 @@ const STAPPEN_EIND = [
   "Klik op Versturen als alles ingevuld is. Tot de einddatum kan je nog aanpassen.",
 ];
 const VERTROUWELIJK = " Eén vak is enkel voor de jeugdcoördinator: wat je daar schrijft, krijgt de trainer niet te zien.";
+const APART = "Jullie vullen de vragen voor de ouders elk apart in. Ook de andere ouder kreeg een eigen mail en link, en wat jij invult, ziet de andere ouder niet.";
 
 export function maakClubMail(m: ClubMailPlan, c: ClubMailContext): { onderwerp: string; html: string; tekst: string } {
   const v = m.voornaam;
@@ -151,6 +165,9 @@ export function maakClubMail(m: ClubMailPlan, c: ClubMailContext): { onderwerp: 
       intro: [
         `Een paar keer per seizoen staan we bij KWS Linkhout even stil bij hoe het met elke speler gaat. De trainer vult een evaluatie over ${v} in. We zijn benieuwd hoe ${v} het zelf ziet, en hoe jij het als ouder ziet.`,
         `Daarom krijg je twee links: een vragenlijst die ${v} zelf invult, en een paar vragen voor de ouders.`,
+        ...(m.apart
+          ? [`${APART} De vragenlijst van ${v} vult ${v} maar één keer in, bij een van jullie: staat ze al ingevuld, dan is dat in orde.`]
+          : []),
       ],
       knoppen: [
         { label: `1. Voor ${v}`, uitleg: spelerUitleg, tekst: `${v} vult zelf in`, link: m.links.speler },
@@ -210,6 +227,7 @@ export function maakClubMail(m: ClubMailPlan, c: ClubMailContext): { onderwerp: 
     intro: [
       `Een paar keer per seizoen staan we bij KWS Linkhout even stil bij hoe het met elke speler gaat. De trainer vult een evaluatie over ${v} in, ${v} kreeg een eigen link om dat zelf te doen, en we horen graag hoe jij het als ouder ziet.`,
       `Het gaat niet over voetbaltechniek, wel over hoe ${v} zich voelt bij de ploeg en de club, wat je thuis hoort en waar we rekening mee kunnen houden.`,
+      ...(m.apart ? [APART] : []),
     ],
     knoppen: [{ tekst: "Vragen voor de ouders invullen", link: m.links.ouders! }],
     stappen: [
@@ -232,8 +250,8 @@ export function maakClubMail(m: ClubMailPlan, c: ClubMailContext): { onderwerp: 
 
 /**
  * De mail als het verslag van de trainer klaarstaat. Die vertrekt pas als de
- * trainer het verslag vrijgaf én de speler en de ouders hun eigen evaluatie
- * doorgestuurd hebben. Het gaat over de evaluatie van de speler, dus er gaat
+ * trainer het verslag vrijgaf én de speler zijn eigen evaluatie doorstuurde
+ * (de ouders hoeven niet eerst in te vullen). Het gaat over de evaluatie van de speler, dus er gaat
  * één mail naar wie de link van de speler kreeg: de speler zelf als hij een
  * eigen adres heeft, anders de ouder die voor hem invulde. De link is die van
  * de speler: daar staan de scores naast elkaar en het verslag eronder.
@@ -257,7 +275,7 @@ export function maakVerslagMail(m: { voornaam: string; aan: string; naarSpeler: 
       titel: `Je verslag staat klaar, ${v}`,
       groet: `Dag ${v},`,
       intro: [
-        "Je trainer, jij en je ouders hebben alle drie de evaluatie ingevuld. Bedankt daarvoor!",
+        "Je trainer en jij hebben de evaluatie ingevuld. Bedankt daarvoor!",
         "Je trainer heeft het verslag nu vrijgegeven. Je vindt het via dezelfde link waarmee je je evaluatie invulde.",
       ],
       knoppen: [{ tekst: "Mijn verslag bekijken", link: m.link }],
@@ -276,7 +294,7 @@ export function maakVerslagMail(m: { voornaam: string; aan: string; naarSpeler: 
     titel: `Het verslag van ${v} staat klaar`,
     groet: m.aan ? `Dag ${m.aan},` : "Dag,",
     intro: [
-      `De trainer, ${v} en jullie als ouders hebben alle drie de evaluatie ingevuld. Bedankt daarvoor!`,
+      `De trainer en ${v} hebben de evaluatie ingevuld. Bedankt daarvoor!`,
       `De trainer heeft het verslag nu vrijgegeven. Je vindt het via dezelfde link waarmee ${v} de eigen evaluatie invulde.`,
     ],
     knoppen: [{ tekst: `Verslag van ${v} bekijken`, link: m.link }],

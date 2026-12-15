@@ -56,14 +56,24 @@ export async function verwijderToestel(accountId: string, endpoint: string): Pro
   await db().from("profiel_push").delete().eq("account_id", accountId).eq("endpoint", endpoint);
 }
 
-/** De accounts die deze speler in Mijn KWS zien (ouders, en de speler zelf vanaf U15). */
-async function accountsVan(spelerId: string, rollen?: ("ouder" | "speler")[]): Promise<{ voornaam: string; accounts: string[] }> {
+/**
+ * De accounts die deze speler in Mijn KWS zien (ouders, en de speler zelf vanaf
+ * U15). Met enkelAdressen enkel die accounts (bij ouders die apart invullen
+ * krijgt de andere ouder geen melding van wat niet voor hem bedoeld is).
+ */
+async function accountsVan(
+  spelerId: string,
+  rollen?: ("ouder" | "speler")[],
+  enkelAdressen?: string[],
+): Promise<{ voornaam: string; accounts: string[] }> {
   const { data } = await db().from("jeugd_spelers").select(SPELER_VELDEN).eq("id", spelerId).maybeSingle();
   if (!data) return { voornaam: "", accounts: [] };
   const s = metContacten(data);
+  const enkel = enkelAdressen ? new Set(enkelAdressen.map(normaal)) : null;
   const adressen = [s.email, ...s.ouders.map((o) => o.email), ...s.contacten.map((c) => c.email)]
     .filter((e): e is string => Boolean(e))
-    .map(normaal);
+    .map(normaal)
+    .filter((e) => !enkel || enkel.has(e));
   if (!adressen.length) return { voornaam: s.voornaam, accounts: [] };
   const { data: accounts } = await db().from("profiel_accounts").select("id, email").in("email", [...new Set(adressen)]);
   // Dezelfde regel als bij het aanmelden: enkel wie de speler echt mag zien.
@@ -116,9 +126,10 @@ export async function meldOverSpeler(
   sleutel: string,
   maak: (voornaam: string) => Melding,
   rollen?: ("ouder" | "speler")[],
+  enkelAdressen?: string[],
 ): Promise<void> {
   try {
-    const { voornaam, accounts } = await accountsVan(spelerId, rollen);
+    const { voornaam, accounts } = await accountsVan(spelerId, rollen, enkelAdressen);
     if (!accounts.length) return;
     const m = maak(voornaam);
     const push = pushKlaar();

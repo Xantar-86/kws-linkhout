@@ -71,6 +71,7 @@ export default async function EvaluatieViaLink({ params }: { params: Promise<{ t
             <p className="text-inkt-700">
               Twee keer per seizoen staan we stil bij hoe het gaat met elke speler. De trainer kijkt naar het voetbal; van jou willen we
               vooral horen hoe {s.voornaam} zich voelt bij de club en wat je thuis merkt. Het duurt een vijftal minuten.
+              {e.ouder && <> Deze vragen zijn enkel voor jou: de andere ouder kreeg een eigen link en ziet niet wat jij invult.</>}
             </p>
           ) : jong ? (
             <p className="text-inkt-700">

@@ -39,7 +39,9 @@ export function isNieuw(v: Verslag): boolean {
   return Date.now() - zichtbaar < 30 * 864e5;
 }
 
-export async function overzicht(m: MijnSpeler): Promise<Overzicht> {
+/** adres: wie aangemeld is. Vullen de ouders apart in, dan ziet elke ouder enkel zijn eigen vragen. */
+export async function overzicht(m: MijnSpeler, adres: string): Promise<Overzicht> {
+  const ik = adres.trim().toLowerCase();
   const seizoen = periodes()[0];
   const [aanw, evals, toestemmingen] = await Promise.all([
     aanwezigheid(seizoen.van, seizoen.tot, [m.speler.id]).then((x) => x.get(m.speler.id)),
@@ -56,7 +58,8 @@ export async function overzicht(m: MijnSpeler): Promise<Overzicht> {
     // Een speler ziet enkel zijn eigen evaluatie. Een ouder ziet altijd beide: de vragen voor de
     // ouders en de evaluatie van de speler. Vult de speler die zelf in (vanaf U15 met eigen adres),
     // dan kijkt de ouder mee; anders vult de ouder ze samen met de speler in, net als in de mail.
-    const mijn: [OpenEvaluatie["voor"], Evaluatie | undefined][] = m.rol === "speler" ? [["speler", x.speler]] : [["speler", x.speler], ["ouders", x.ouders]];
+    const eigenOuders = x.alleOuders.find((e) => e.ouder === ik) ?? x.alleOuders.find((e) => !e.ouder);
+    const mijn: [OpenEvaluatie["voor"], Evaluatie | undefined][] = m.rol === "speler" ? [["speler", x.speler]] : [["speler", x.speler], ["ouders", eigenOuders]];
     for (const [voor, ev] of mijn) {
       if (!ev?.token) continue;
       const meekijken = m.rol === "ouder" && voor === "speler" && m.zelf;

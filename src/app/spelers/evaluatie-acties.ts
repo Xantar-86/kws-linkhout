@@ -20,6 +20,7 @@ import {
   vandaag,
   zorgVoorEvaluaties,
   type Ronde,
+  oudersVanSpeler,
 } from "@/lib/jeugd/evaluatie";
 import { KEEPER_VANAF, ontbrekend, schoonmaken, type EigenVraag, type EvalRol } from "@/lib/jeugd/vragen";
 
@@ -29,6 +30,8 @@ import type { Staat } from "./acties";
 import { basisUrl } from "@/lib/jeugd/url";
 import { leestVertrouwelijk, meld, vertrouwelijkeTekst } from "@/lib/jeugd/vertrouwelijk";
 import { verstuurPloeg } from "@/lib/jeugd/clubmail-versturen";
+import { zetOudersApart } from "@/lib/jeugd/apart-zetten";
+import { naamVanOuder } from "@/lib/jeugd/apart";
 import { naVerslagStap } from "@/lib/jeugd/verslagmail";
 import { meldEvaluatieIngevuld } from "@/lib/jeugd/meldingen";
 import { speler as leesSpeler } from "@/lib/jeugd/gegevens";
@@ -189,9 +192,9 @@ export async function gesprekVerplichten(_vorige: Staat, form: FormData): Promis
   revalidatePath(`/spelers/evaluaties/${r.id}`, "layout");
   if (!aan) return { ok: "De ouders kiezen weer zelf." };
   // Hebben de ouders hun vragen al doorgestuurd, dan lezen ze nergens dat de trainer een gesprek wil.
-  const ou = await evaluatieVanSpeler(r.id, spelerId, "ouders");
+  const ou = await oudersVanSpeler(r.id, spelerId);
   return {
-    ok: ou?.ingediend
+    ok: ou.some((e) => e.ingediend)
       ? "Gesprek gevraagd. De ouders vulden al in en weten het nog niet: stel bij de speler een paar momenten voor, dan krijgen ze een mail."
       : "Gesprek gevraagd.",
   };
@@ -328,8 +331,7 @@ export async function besprokenZetten(_vorige: Staat, form: FormData): Promise<S
   revalidatePath(`/spelers/speler/${e.speler_id}`);
   if (intrekken) return { ok: "Het verslag is niet meer zichtbaar voor speler en ouders." };
   if (form.get("vrijgeven") !== "on") return { ok: "Bewaard." };
-  // Melding en mail volgen pas als ook de speler (en voor de mail de ouders) ingevuld hebben;
-  // anders later, bij hun indienen.
+  // Melding en mail volgen pas als ook de speler ingevuld heeft; anders later, bij zijn indienen.
   const basis = await basisUrl();
   after(() => naVerslagStap(e.ronde_id, e.speler_id, basis));
   const sp = await evaluatieVanSpeler(e.ronde_id, e.speler_id, "speler");
@@ -394,7 +396,7 @@ export async function linkBewaren(_vorige: Staat, form: FormData): Promise<Staat
       gewijzigd: Boolean(e.ingediend) && veranderd,
     });
   }
-  // Was dit de laatste evaluatie die nog ontbrak, dan kan de mail met het verslag vertrekken.
+  // Vulde de speler in en was het verslag al vrijgegeven, dan kan de mail met het verslag vertrekken.
   if (indienen && !e.ingediend) {
     const basis = await basisUrl();
     after(() => naVerslagStap(e.ronde_id, e.speler_id, basis));
@@ -410,6 +412,7 @@ export async function linkBewaren(_vorige: Staat, form: FormData): Promise<Staat
         spelerId: e.speler_id,
         voornaam: sp?.voornaam ?? "een speler",
         rol,
+        ouder: e.ouder ? naamVanOuder(sp, e.ouder) : null,
       });
     });
   }
@@ -520,6 +523,20 @@ export async function gesprekAfhandelen(_vorige: Staat, form: FormData): Promise
   }
   revalidatePath("/spelers", "layout");
   return { ok: af ? "Afgehandeld." : "Staat weer open." };
+}
+
+// ---------------------------------------------------------------------------
+// Gescheiden ouders: apart laten invullen (zie lib/jeugd/apart)
+
+export async function oudersApartZetten(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisGebruiker();
+  if (!leestVertrouwelijk(ik)) return { fout: "Enkel de jeugdcoördinator of het bestuur zet dit." };
+  const spelerId = String(form.get("speler") ?? "");
+  const { data } = await db().from("jeugd_spelers").select("id, ploegen").eq("id", spelerId).maybeSingle();
+  if (!data || !magSpeler(ik, data.ploegen as string[])) return { fout: "Geen toegang tot deze speler." };
+  const uit = await zetOudersApart({ spelerId, aan: form.get("aan") === "1", door: ik.naam, basis: await basisUrl(), meteenMailen: false });
+  revalidatePath("/spelers", "layout");
+  return uit.ok ? { ok: uit.bericht } : { fout: uit.bericht };
 }
 
 // ---------------------------------------------------------------------------

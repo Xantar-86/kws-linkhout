@@ -28,6 +28,11 @@ export type Speler = {
   spond: { email: string | null; gsm: string | null };
   extra: Record<string, unknown>;
   actief: boolean;
+  /**
+   * Gescheiden ouders: elke ouder vult de vragen voor de ouders apart in, en
+   * ziet niet wat de andere schreef. Leeg = de ouders vullen samen in.
+   */
+  ouders_apart: { door: string; op: string } | null;
 };
 export type Telling = { komt: number; komt_niet: number; geen_antwoord: number };
 export type Aanwezigheid = Record<"training" | "wedstrijd" | "activiteit", Telling>;
@@ -51,7 +56,7 @@ export async function zichtbarePloegen(g: Gebruiker): Promise<Ploeg[]> {
   return (await ploegen()).filter((p) => magPloeg(g, p.id));
 }
 
-export const SPELER_VELDEN = "id, voornaam, achternaam, geboortedatum, ploegen, email, gsm, ouders, contacten, extra, actief";
+export const SPELER_VELDEN = "id, voornaam, achternaam, geboortedatum, ploegen, email, gsm, ouders, contacten, extra, actief, ouders_apart";
 
 /**
  * Spond-gegevens en handmatige contacten samen: wie een link verstuurt, ziet
@@ -71,6 +76,7 @@ export function metContacten(rij: Record<string, unknown>): Speler {
     gsm: r.gsm ?? zelf.find((c) => c.gsm)?.gsm ?? null,
     contacten,
     spond: { email: r.email ?? null, gsm: r.gsm ?? null },
+    ouders_apart: r.ouders_apart ?? null,
   };
 }
 

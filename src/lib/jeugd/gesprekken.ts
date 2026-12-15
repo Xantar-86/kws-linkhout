@@ -1,5 +1,5 @@
 import { db } from "@/lib/supabase";
-import { evaluatiesVanRonde, gesprekVoor, rondes, type Evaluatie, type Ronde } from "./evaluatie";
+import { evaluatiesVanRonde, gesprekVoor, groepeer, oudersGesprek, rondes, type PerRol, type Ronde } from "./evaluatie";
 import type { Ploeg, Speler } from "./gegevens";
 import { afsprakenVanRondes, type Afspraak } from "./afspraak";
 
@@ -23,7 +23,7 @@ export type GesprekVraag = {
   afspraak: Pick<Afspraak, "id" | "momenten" | "gekozen" | "gekozen_door" | "antwoord" | "duur"> | null;
 };
 
-export type RondeStand = { ploeg: Ploeg; ronde: Ronde; perSpeler: Map<string, Partial<Record<Evaluatie["rol"], Evaluatie>>> };
+export type RondeStand = { ploeg: Ploeg; ronde: Ronde; perSpeler: Map<string, PerRol> };
 
 /** De laatste verstuurde ronde per ploeg, met de evaluaties per speler. */
 export async function laatsteRondes(ploegen: Ploeg[]): Promise<RondeStand[]> {
@@ -37,9 +37,7 @@ export async function laatsteRondes(ploegen: Ploeg[]): Promise<RondeStand[]> {
   const ids = [...new Set(perPloeg.map((x) => x.ronde.id))];
   const lijsten = new Map(await Promise.all(ids.map(async (id) => [id, await evaluatiesVanRonde(id)] as const)));
   return perPloeg.map(({ ploeg, ronde }) => {
-    const m = new Map<string, Partial<Record<Evaluatie["rol"], Evaluatie>>>();
-    for (const e of lijsten.get(ronde.id) ?? []) if (e.ploeg_id === ploeg.id) m.set(e.speler_id, { ...m.get(e.speler_id), [e.rol]: e });
-    return { ploeg, ronde, perSpeler: m };
+    return { ploeg, ronde, perSpeler: groepeer((lijsten.get(ronde.id) ?? []).filter((e) => e.ploeg_id === ploeg.id)) };
   });
 }
 
@@ -59,7 +57,8 @@ export async function gevraagdeGesprekken(standen: RondeStand[]): Promise<Gespre
       if (gezien.has(sleutel) || !speler) continue;
       const modus = gesprekVoor(ronde, spelerId);
       const afspraak = afspraken.get(sleutel) ?? null;
-      const g = modus !== "iedereen" && v.ouders?.ingediend ? v.ouders.antwoorden?.gesprek : undefined;
+      const og = oudersGesprek(v.alleOuders);
+      const g = modus !== "iedereen" && og.ingevuld ? og : undefined;
       const trainer = modus === "verplicht";
       if (!trainer && !g?.wil && !afspraak) continue;
       gezien.add(sleutel);

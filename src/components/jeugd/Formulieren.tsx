@@ -397,6 +397,46 @@ export function GesprekVerplicht({ actie, ronde, speler, aan }: { actie: Actie; 
 }
 
 /**
+ * Gescheiden ouders: de coördinator zet "ouders vullen apart in" aan of uit.
+ * Uitzetten vraagt een bevestiging; de uitkomst (bv. waar de mail naar de
+ * andere ouder klaarstaat) blijft staan.
+ */
+export function OudersApart({ actie, speler, aan }: { actie: Actie; speler: string; aan: boolean }) {
+  const [staat, verstuur, bezig] = useActionState(actie, null);
+  const [zeker, setZeker] = useState(false);
+  return (
+    <form action={verstuur} className="grid gap-1.5">
+      <input type="hidden" name="speler" value={speler} />
+      <input type="hidden" name="aan" value={aan ? "0" : "1"} />
+      {aan && !zeker ? (
+        <button type="button" onClick={() => setZeker(true)} className="w-fit text-xs text-inkt-600 hover:text-primary-700">
+          Terug samen laten invullen
+        </button>
+      ) : (
+        <span className="flex flex-wrap items-center gap-2">
+          {aan && <span className="text-xs">Vanaf de volgende evaluatie weer samen?</span>}
+          <button
+            disabled={bezig}
+            className={`w-fit rounded-md border px-2.5 py-1 text-xs font-medium disabled:opacity-60 ${
+              aan ? "border-primary-700 text-primary-700" : "border-zand-300 bg-white text-inkt-800 hover:border-inkt-600"
+            }`}
+          >
+            {aan ? "Ja" : "Ouders vullen apart in"}
+          </button>
+          {aan && (
+            <button type="button" onClick={() => setZeker(false)} className="text-xs text-inkt-600">
+              Nee
+            </button>
+          )}
+        </span>
+      )}
+      {staat?.fout && <span className="text-xs text-primary-800">{staat.fout}</span>}
+      {staat?.ok && <span className="max-w-sm text-xs text-emerald-800">{staat.ok}</span>}
+    </form>
+  );
+}
+
+/**
  * Zet de opgemaakte mail op het klembord (html + gewone tekst) en opent een
  * lege mail in het mailprogramma van de trainer. Een mailto-link kan zelf
  * geen opmaak dragen, vandaar de omweg. Lukt het klembord niet, dan gaat de

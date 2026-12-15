@@ -27,10 +27,13 @@ import { laatsteAfspraak } from "@/lib/jeugd/afspraak";
 import { gekozenMoment, momentLang, nuInBelgie } from "@/lib/jeugd/afspraak-tekst";
 import { MomentKiezen } from "@/components/jeugd/Afspraak";
 import { afspraakKiezen } from "@/app/spelers/afspraak-acties";
+import { oudersApartAanzetten } from "../../acties";
+import { OudersApartKnop } from "../../OudersApart";
 import { AandachtInvullen } from "../../Aandacht";
 import { gesprekVan, zichtbaarVoor } from "@/lib/jeugd/trainerbericht";
 import { trainersVan } from "@/lib/jeugd/meldingen";
 import { TrainerGesprek } from "@/components/jeugd/TrainerGesprek";
+import { isApart, ouderAdressen } from "@/lib/jeugd/apart";
 
 const STATUS: Record<string, { tekst: string; kleur: string }> = {
   komt: { tekst: "Aanwezig", kleur: "bg-emerald-50 text-emerald-800" },
@@ -51,17 +54,17 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
   const s = m.speler;
   const lijst = periodes();
   const [o, perPeriode, recent, staf, wedstrijden, gesprekken, ongevallen, afspraak, aandacht, trainerGesprek, trainerAccounts] = await Promise.all([
-    overzicht(m),
+    overzicht(m, ik.email),
     Promise.all(lijst.map((p) => aanwezigheid(p.van, p.tot, [s.id]).then((x) => x.get(s.id)))),
     recenteActiviteiten(s.id, 10),
     Promise.all(m.ploegen.map((p) => stafVanPloeg(p.id))).then((l) => l.flat()),
     wedstrijdBron(m),
-    gesprekkenVan(m),
+    gesprekkenVan(m, ik.email),
     ongevallenVan(s.id),
     laatsteAfspraak(s.id),
     // De aandachtspunten zijn gezondheidsgegevens: enkel voor de ouders, niet voor de speler.
     m.rol === "ouder" ? leesAandacht(s.id) : Promise.resolve(null),
-    gesprekVan(s.id).then((l) => zichtbaarVoor(m.rol === "speler" ? "speler" : "ouders", l)),
+    gesprekVan(s.id).then((l) => zichtbaarVoor(m.rol === "speler" ? "speler" : "ouders", l, isApart(s) ? ik.email : null)),
     trainersVan(s.ploegen),
   ]);
   // Het gesprek met de trainer: tonen tot een dag na het afgesproken moment.
@@ -140,6 +143,19 @@ export default async function SpelerProfiel({ params }: { params: Promise<{ id: 
               </span>
             </Link>
           ))}
+        </div>
+      )}
+
+      {m.rol === "ouder" && ouderAdressen(s).length >= 2 && (
+        <div className="rounded-2xl border border-zand-200 bg-white p-4">
+          {s.ouders_apart ? (
+            <p className="text-sm text-inkt-700">
+              Jullie vullen de vragen voor de ouders elk apart in. Wat jij invult en de berichten die je met de club uitwisselt, ziet de andere ouder
+              niet.
+            </p>
+          ) : (
+            <OudersApartKnop actie={oudersApartAanzetten} speler={s.id} voornaam={s.voornaam} />
+          )}
         </div>
       )}
 

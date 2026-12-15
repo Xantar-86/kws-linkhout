@@ -3,7 +3,20 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/supabase";
 import { magSpeler, vereisGebruiker } from "@/lib/jeugd/toegang";
 import { aandachtVoorSpelers, aanwezigheid, periodes, siteFoto, zichtbarePloegen, type Speler } from "@/lib/jeugd/gegevens";
-import { evaluatiesVanRonde, gesprekVoor, isOpen, rondes, status, type Evaluatie, type Ronde, type Status } from "@/lib/jeugd/evaluatie";
+import {
+  evaluatiesVanRonde,
+  gesprekVoor,
+  groepeer,
+  isOpen,
+  oudersGesprek,
+  oudersStatus,
+  rondes,
+  status,
+  type Evaluatie,
+  type PerRol,
+  type Ronde,
+  type Status,
+} from "@/lib/jeugd/evaluatie";
 import { leestVertrouwelijk, opmerkingen, type Opmerking } from "@/lib/jeugd/vertrouwelijk";
 import { Afhandelen, Beantwoorden } from "@/components/jeugd/Formulieren";
 import { gesprekAfhandelen, gesprekBeantwoorden, vertrouwelijkAfhandelen, vertrouwelijkBeantwoorden } from "../evaluatie-acties";
@@ -25,7 +38,7 @@ const STATUS: Record<Status, { kleur: string; tekst: string }> = {
   ingediend: { kleur: "bg-emerald-100 text-emerald-900", tekst: "ingevuld" },
 };
 
-function Drie({ v }: { v: Partial<Record<Evaluatie["rol"], Evaluatie>> }) {
+function Drie({ v }: { v: PerRol }) {
   return (
     <span className="flex gap-1">
       {(
@@ -35,7 +48,7 @@ function Drie({ v }: { v: Partial<Record<Evaluatie["rol"], Evaluatie>> }) {
           ["ouders", "O"],
         ] as const
       ).map(([rol, letter]) => {
-        const st = status(v[rol]);
+        const st = rol === "ouders" ? oudersStatus(v.alleOuders) : status(v[rol]);
         return (
           <span
             key={rol}
@@ -50,11 +63,12 @@ function Drie({ v }: { v: Partial<Record<Evaluatie["rol"], Evaluatie>> }) {
   );
 }
 
-function Gesprek({ r, spelerId, ouders }: { r: Ronde; spelerId: string; ouders?: Evaluatie }) {
+function Gesprek({ r, spelerId, ouders }: { r: Ronde; spelerId: string; ouders: Evaluatie[] }) {
   const modus = gesprekVoor(r, spelerId);
   if (modus === "iedereen") return <span className="text-inkt-600">met iedereen</span>;
   if (modus === "verplicht") return <span className="rounded-md bg-inkt-900 px-2 py-0.5 text-xs font-medium text-white">trainer wil</span>;
-  const g = ouders?.ingediend ? ouders.antwoorden?.gesprek : undefined;
+  const og = oudersGesprek(ouders);
+  const g = og.ingevuld ? og : undefined;
   if (g?.wil)
     return (
       <span title={g.waarover ?? undefined} className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
@@ -62,7 +76,7 @@ function Gesprek({ r, spelerId, ouders }: { r: Ronde; spelerId: string; ouders?:
       </span>
     );
   if (g) return <span className="text-inkt-600">niet nodig</span>;
-  if (ouders?.ingediend) return <span className="text-inkt-500">niet aangeduid</span>;
+  if (ouders.some((e) => e.ingediend)) return <span className="text-inkt-500">niet aangeduid</span>;
   return <span className="text-inkt-500">nog geen antwoord</span>;
 }
 
@@ -211,12 +225,8 @@ export default async function Coordinator() {
     aandachtVoorSpelers(ids),
     Promise.all(rondeIds.map((id) => evaluatiesVanRonde(id))),
   ]);
-  const perRonde = new Map<string, Map<string, Partial<Record<Evaluatie["rol"], Evaluatie>>>>();
-  rondeIds.forEach((id, i) => {
-    const m = new Map<string, Partial<Record<Evaluatie["rol"], Evaluatie>>>();
-    for (const e of evalLijsten[i]) m.set(e.speler_id, { ...m.get(e.speler_id), [e.rol]: e });
-    perRonde.set(id, m);
-  });
+  const perRonde = new Map<string, Map<string, PerRol>>();
+  rondeIds.forEach((id, i) => perRonde.set(id, groepeer(evalLijsten[i])));
 
   // Namen voor de opmerkingen (ook van spelers die niet meer actief zijn).
   const namen = new Map(spelers.map((s) => [s.id, s]));
@@ -412,7 +422,7 @@ export default async function Coordinator() {
                       <tbody>
                         {lijstPloeg.map((s) => {
                           const naam = `${s.voornaam} ${s.achternaam}`;
-                          const v = ev?.get(s.id) ?? {};
+                          const v: PerRol = ev?.get(s.id) ?? { alleOuders: [] };
                           const let_op = aandacht.get(s.id);
                           const tr = v.trainer;
                           return (
@@ -440,7 +450,7 @@ export default async function Coordinator() {
                               <td className="px-3 py-2"><Procent telling={aanw.get(s.id)?.training} /></td>
                               <td className="px-3 py-2"><Procent telling={aanw.get(s.id)?.wedstrijd} /></td>
                               <td className="px-3 py-2">{r ? <Drie v={v} /> : <span className="text-inkt-500">geen</span>}</td>
-                              <td className="px-3 py-2">{r ? <Gesprek r={r} spelerId={s.id} ouders={v.ouders} /> : <span className="text-inkt-500">geen</span>}</td>
+                              <td className="px-3 py-2">{r ? <Gesprek r={r} spelerId={s.id} ouders={v.alleOuders} /> : <span className="text-inkt-500">geen</span>}</td>
                               <td className="px-3 py-2">
                                 {tr?.vrijgegeven ? (
                                   <span className="text-emerald-800">{tr.besproken_op ? `besproken ${datumKort(tr.besproken_op)}` : "gedeeld"}</span>

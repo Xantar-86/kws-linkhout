@@ -2,7 +2,7 @@ import Link from "next/link";
 import { db } from "@/lib/supabase";
 import { vereisGebruiker } from "@/lib/jeugd/toegang";
 import { siteFoto, zichtbarePloegen } from "@/lib/jeugd/gegevens";
-import { isOpen, status } from "@/lib/jeugd/evaluatie";
+import { isOpen, oudersStatus, status } from "@/lib/jeugd/evaluatie";
 import { gevraagdeGesprekken, laatsteRondes } from "@/lib/jeugd/gesprekken";
 import { GesprekkenSectie } from "../Gesprekken";
 import { gesprekkenVanSpelers } from "@/lib/jeugd/trainerbericht";
@@ -48,14 +48,15 @@ export default async function Trainer() {
     .filter((s) => isOpen(s.ronde))
     .map((s) => {
       const lijst = [...s.perSpeler.entries()].filter(([id]) => spelers.has(id));
-      const telling = (rol: "trainer" | "speler" | "ouders") => lijst.filter(([, v]) => status(v[rol]) === "ingediend").length;
+      const telling = (rol: "trainer" | "speler" | "ouders") =>
+        lijst.filter(([, v]) => (rol === "ouders" ? oudersStatus(v.alleOuders) : status(v[rol])) === "ingediend").length;
       const nogTeDoen = lijst
         .filter(([, v]) => status(v.trainer) !== "ingediend")
         .map(([id, v]) => ({ s: spelers.get(id)!, bezig: status(v.trainer) === "bezig" }))
         .sort((a, b) => a.s.voornaam.localeCompare(b.s.voornaam, "nl"));
       // Wie thuis nog niet invulde: de ouders, of de speler zelf als die een eigen evaluatie heeft.
       const thuisOpen = lijst
-        .map(([id, v]) => ({ s: spelers.get(id)!, ouders: status(v.ouders) !== "ingediend", speler: Boolean(v.speler) && status(v.speler) !== "ingediend" }))
+        .map(([id, v]) => ({ s: spelers.get(id)!, ouders: oudersStatus(v.alleOuders) !== "ingediend", speler: Boolean(v.speler) && status(v.speler) !== "ingediend" }))
         .filter((x) => x.ouders || x.speler)
         .sort((a, b) => a.s.voornaam.localeCompare(b.s.voornaam, "nl"));
       return { ...s, totaal: lijst.length, trainer: telling("trainer"), speler: telling("speler"), ouders: telling("ouders"), nogTeDoen, thuisOpen };

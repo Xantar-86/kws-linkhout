@@ -5,7 +5,9 @@ import { aanwezigheid, leeftijd, periodes, siteFoto, speler as leesSpeler } from
 import {
   evaluatiesVanRonde,
   gesprekVoor,
+  groepeer,
   heeftIets,
+  oudersGesprek,
   instellingen,
   isKeeper,
   profielVan,
@@ -21,6 +23,7 @@ import { GROEP_NAAM, KEEPER_VANAF } from "@/lib/jeugd/vragen";
 import { besprokenZetten, gesprekVerplichten, keeperZetten, trainerBewaren } from "../../../../evaluatie-acties";
 import { Balk, Kaart, Portret, tijdstip } from "../../../../Onderdelen";
 import { rondeVoorPagina } from "../../gedeeld";
+import { naamVanOuder } from "@/lib/jeugd/apart";
 import { afspraakVan } from "@/lib/jeugd/afspraak";
 import { gekozenMoment } from "@/lib/jeugd/afspraak-tekst";
 import { AfspraakStand, MomentenSchrappen, MomentenVoorstellen } from "@/components/jeugd/Afspraak";
@@ -42,7 +45,9 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
   const tr = mijn.find((e) => e.rol === "trainer");
   if (!tr || !tr.ploeg_id || !magPloeg(ik, tr.ploeg_id)) notFound();
   const sp = mijn.find((e) => e.rol === "speler");
-  const ou = mijn.find((e) => e.rol === "ouders");
+  const alleOuders = groepeer(mijn).get(spelerId)?.alleOuders ?? [];
+  // "ou" telt als ingediend zodra een van de ouders indiende (bij apart invullende ouders).
+  const ou = alleOuders.find((e) => e.ingediend) ?? alleOuders[0];
   const kt = mijn.find((e) => e.rol === "keeperstrainer");
   const inst = instellingen(r);
   const profiel = profielVan(tr, r);
@@ -70,9 +75,10 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
   const coordinatorZicht = ik.rol !== "trainer";
   const invullen = magEvaluatieInvullen(ik, tr.ploeg_id);
   const modus = gesprekVoor(r, spelerId);
-  const oudersGesprek = ou?.ingediend ? ou.antwoorden?.gesprek : undefined;
-  const gesprekNodig = modus !== "kiezen" || Boolean(oudersGesprek?.wil);
-  const gesprekOpen = modus === "kiezen" && !oudersGesprek;
+  const og = oudersGesprek(alleOuders);
+  const oudersGesprekAntwoord = og.ingevuld ? { wil: og.wil, waarover: og.waarover ?? undefined } : undefined;
+  const gesprekNodig = modus !== "kiezen" || Boolean(oudersGesprekAntwoord?.wil);
+  const gesprekOpen = modus === "kiezen" && !oudersGesprekAntwoord;
 
   return (
     <div className="grid gap-6">
@@ -155,12 +161,12 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
                 <div className="grid gap-2 rounded-lg bg-zand-50 p-3 text-sm text-inkt-800">
                   {modus === "verplicht" ? (
                     <p>Jij wil een gesprek over {s.voornaam}. De ouders lezen in hun vragenlijst dat je contact opneemt.</p>
-                  ) : oudersGesprek?.wil ? (
+                  ) : oudersGesprekAntwoord?.wil ? (
                     <p>
                       <strong>De ouders willen graag een gesprek.</strong>
-                      {oudersGesprek.waarover && <> Waarover: “{oudersGesprek.waarover}”</>}
+                      {oudersGesprekAntwoord.waarover && <> Waarover: “{oudersGesprekAntwoord.waarover}”</>}
                     </p>
-                  ) : oudersGesprek ? (
+                  ) : oudersGesprekAntwoord ? (
                     <p>De ouders hebben geen gesprek nodig.</p>
                   ) : ou?.ingediend ? (
                     <p>De ouders hebben niet aangeduid of ze een gesprek willen.</p>
@@ -249,13 +255,24 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
               <p className="text-sm text-inkt-600">Verschijnt hier zodra {s.voornaam} het formulier indient.</p>
             )}
           </Kaart>
-          <Kaart titel="Ouders" rechts={<span className="text-xs text-inkt-600">{ou?.ingediend ? `ingevuld${ou.ingevuld_door ? ` door ${ou.ingevuld_door}` : ""}` : "nog niet ingevuld"}</span>}>
-            {ou?.ingediend ? (
-              <Verslag rol="ouders" profiel={profielVan(ou, r)} inst={inst} a={ou.antwoorden} vertrouwelijk={coordinatorZicht} />
-            ) : (
-              <p className="text-sm text-inkt-600">Verschijnt hier zodra de ouders het formulier indienen.</p>
-            )}
-          </Kaart>
+          {(alleOuders.length ? alleOuders : [undefined]).map((e, i) => (
+            <Kaart
+              key={e?.id ?? i}
+              titel={alleOuders.length > 1 ? `Ouders: ${naamVanOuder(s, e?.ouder)}` : "Ouders"}
+              rechts={
+                <span className="text-xs text-inkt-600">{e?.ingediend ? `ingevuld${e.ingevuld_door ? ` door ${e.ingevuld_door}` : ""}` : "nog niet ingevuld"}</span>
+              }
+            >
+              {alleOuders.length > 1 && i === 0 && (
+                <p className="text-xs text-inkt-600">De ouders vullen apart in. Ze zien elkaars antwoorden niet.</p>
+              )}
+              {e?.ingediend ? (
+                <Verslag rol="ouders" profiel={profielVan(e, r)} inst={inst} a={e.antwoorden} vertrouwelijk={coordinatorZicht} />
+              ) : (
+                <p className="text-sm text-inkt-600">Verschijnt hier zodra {alleOuders.length > 1 ? "deze ouder" : "de ouders"} het formulier indient.</p>
+              )}
+            </Kaart>
+          ))}
         </aside>
       </div>
     </div>

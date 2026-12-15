@@ -6,6 +6,7 @@ import { doetZelfMee, jongsteU } from "./zelf";
 import { magSpeler, type Gebruiker } from "./toegang";
 import { isDemo } from "./demo";
 import { meldGebruikers, trainersVan } from "./meldingen";
+import { isApart } from "./apart";
 
 /**
  * Berichten tussen de trainers en de ouders (en spelers vanaf U15).
@@ -23,6 +24,9 @@ import { meldGebruikers, trainersVan } from "./meldingen";
  *   aanmelden. Wie Mijn KWS heeft, ziet en beantwoordt het daar ook.
  * - De ouders zien altijd het hele gesprek. De speler ziet enkel wat naar hem
  *   gestuurd werd en wat hij zelf schreef.
+ * - Vullen de ouders apart in (gescheiden ouders, zie lib/jeugd/apart), dan
+ *   ziet elke ouder enkel wat naar hem ging en wat hij zelf schreef, plus wat
+ *   tussen trainer en speler gezegd werd. De trainer ziet alles.
  * - Een antwoord geeft een melding aan de trainer die laatst schreef (of aan
  *   de trainers van de ploeg); zonder meldingen op zijn gsm krijgt hij een mail.
  *
@@ -69,11 +73,13 @@ export type TrainerBericht = {
   gebruiker_id: string | null;
   naar: string[];
   naar_speler: boolean;
+  /** Bij een bericht van thuis: het adres waarvan het kwam (link of Mijn KWS). */
+  adres: string | null;
   gelezen: string | null;
   gelezen_door: string | null;
   aangemaakt: string;
 };
-const VELDEN = "id, speler_id, van, tekst, door, functie, gebruiker_id, naar, naar_speler, gelezen, gelezen_door, aangemaakt";
+const VELDEN = "id, speler_id, van, tekst, door, functie, gebruiker_id, naar, naar_speler, adres, gelezen, gelezen_door, aangemaakt";
 
 /** Het hele gesprek over een speler, oudste eerst. */
 export async function gesprekVan(spelerId: string): Promise<TrainerBericht[]> {
@@ -82,9 +88,18 @@ export async function gesprekVan(spelerId: string): Promise<TrainerBericht[]> {
   return (data ?? []) as TrainerBericht[];
 }
 
-/** Wat de speler zelf mag zien: wat naar hem ging en wat hij zelf schreef. De ouders zien alles. */
-export function zichtbaarVoor(rol: "ouders" | "speler", lijst: TrainerBericht[]): TrainerBericht[] {
-  return rol === "ouders" ? lijst : lijst.filter((b) => b.van === "speler" || (b.van === "trainer" && b.naar_speler));
+/**
+ * Wat de speler zelf mag zien: wat naar hem ging en wat hij zelf schreef. De
+ * ouders zien alles, tenzij ze apart invullen: dan ziet een ouder niets van wat
+ * enkel naar of van de andere ouder ging.
+ */
+export function zichtbaarVoor(rol: "ouders" | "speler", lijst: TrainerBericht[], apartVoor?: string | null): TrainerBericht[] {
+  if (rol === "speler") return lijst.filter((b) => b.van === "speler" || (b.van === "trainer" && b.naar_speler));
+  if (!apartVoor) return lijst;
+  const ik = apartVoor.toLowerCase();
+  return lijst.filter((b) =>
+    b.van === "trainer" ? b.naar_speler || b.naar.includes(ik) : b.van === "speler" || !b.adres || b.adres === ik,
+  );
 }
 
 export type GesprekStand = { spelerId: string; laatste: TrainerBericht; ongelezen: number };
@@ -299,7 +314,7 @@ export async function voorbeeld(o: { ik: Gebruiker; spelerId: string; naar: stri
   return { ok: true, mails, over: await mailsOverVandaag() };
 }
 
-export type Uitkomst = { ok: boolean; bericht: string; berichtId?: string; naarSpeler?: boolean };
+export type Uitkomst = { ok: boolean; bericht: string; berichtId?: string; naarSpeler?: boolean; naar?: string[]; apart?: boolean };
 
 export async function verstuur(o: { ik: Gebruiker; spelerId: string; naar: string[]; tekst: string; basis: string }): Promise<Uitkomst> {
   const c = await context(o.ik, o.spelerId);
@@ -331,7 +346,14 @@ export async function verstuur(o: { ik: Gebruiker; spelerId: string; naar: strin
 
   if (!echt) {
     await afgehandeld(o.ik, c.s.id);
-    return { ok: true, bericht: "Demospeler: het bericht is bewaard, er is geen mail vertrokken.", berichtId, naarSpeler };
+    return {
+      ok: true,
+      bericht: "Demospeler: het bericht is bewaard, er is geen mail vertrokken.",
+      berichtId,
+      naarSpeler,
+      naar: k.kies.map((n) => n.adres),
+      apart: isApart(c.s),
+    };
   }
 
   // Alle mails samen reserveren tegen het daglimiet, of geen enkele.
@@ -402,6 +424,8 @@ export async function verstuur(o: { ik: Gebruiker; spelerId: string; naar: strin
       : `Verstuurd naar ${gelukt.join(", ")}${extra}.`,
     berichtId,
     naarSpeler,
+    naar: gelukt,
+    apart: isApart(c.s),
   };
 }
 
@@ -418,11 +442,11 @@ async function afgehandeld(ik: Gebruiker, spelerId: string): Promise<void> {
 // ---------------------------------------------------------------------------
 // Antwoorden van thuis: via de knop in de mail of via Mijn KWS
 
-export type Link = { spelerId: string; voornaam: string; ploeg: string; naam: string | null; rol: Ontvanger["rol"]; open: boolean };
+export type Link = { spelerId: string; voornaam: string; ploeg: string; naam: string | null; rol: Ontvanger["rol"]; adres: string; open: boolean };
 
 async function linkVanCode(code: string): Promise<(Link & { s: Speler }) | null> {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(code)) return null;
-  const { data } = await db().from("jeugd_trainerlinks").select("speler_id, naam, rol, aangemaakt").eq("code_hash", hash(code)).maybeSingle();
+  const { data } = await db().from("jeugd_trainerlinks").select("speler_id, naam, rol, adres, aangemaakt").eq("code_hash", hash(code)).maybeSingle();
   if (!data) return null;
   const s = await leesSpeler(data.speler_id as string);
   if (!s) return null;
@@ -434,6 +458,7 @@ async function linkVanCode(code: string): Promise<(Link & { s: Speler }) | null>
     ploeg: zijn[0]?.kort ?? "",
     naam: (data.naam as string | null) ?? null,
     rol: data.rol as Ontvanger["rol"],
+    adres: (data.adres as string).toLowerCase(),
     open: Date.now() - Date.parse(data.aangemaakt as string) < CODE_DAGEN * 864e5,
   };
 }
@@ -441,24 +466,23 @@ async function linkVanCode(code: string): Promise<(Link & { s: Speler }) | null>
 export async function gesprekVanCode(code: string): Promise<(Link & { berichten: TrainerBericht[] }) | null> {
   const l = await linkVanCode(code);
   if (!l) return null;
-  const { s: _s, ...rest } = l;
-  void _s;
-  return { ...rest, berichten: zichtbaarVoor(l.rol, await gesprekVan(l.spelerId)) };
+  const { s, ...rest } = l;
+  return { ...rest, berichten: zichtbaarVoor(l.rol, await gesprekVan(l.spelerId), isApart(s) ? l.adres : null) };
 }
 
 export async function antwoordViaCode(o: { code: string; tekst: string; naam: string | null; basis: string }): Promise<Uitkomst> {
   const l = await linkVanCode(o.code);
   if (!l) return { ok: false, bericht: "Deze link werkt niet (meer)." };
   if (!l.open) return { ok: false, bericht: `Deze link is ouder dan ${CODE_DAGEN} dagen. Gebruik Mijn KWS of mail naar ${CLUB_ADRES}.` };
-  return nieuwVanThuis({ s: l.s, van: l.rol, tekst: o.tekst, door: o.naam ?? l.naam, basis: o.basis });
+  return nieuwVanThuis({ s: l.s, van: l.rol, adres: l.adres, tekst: o.tekst, door: o.naam ?? l.naam, basis: o.basis });
 }
 
 /** Een bericht van een ouder of de speler (vanaf U15) vanuit Mijn KWS. */
-export async function antwoordViaMijnKws(o: { s: Speler; rol: "ouder" | "speler"; tekst: string; naam: string | null; basis: string }): Promise<Uitkomst> {
-  return nieuwVanThuis({ s: o.s, van: o.rol === "speler" ? "speler" : "ouders", tekst: o.tekst, door: o.naam, basis: o.basis });
+export async function antwoordViaMijnKws(o: { s: Speler; rol: "ouder" | "speler"; adres: string; tekst: string; naam: string | null; basis: string }): Promise<Uitkomst> {
+  return nieuwVanThuis({ s: o.s, van: o.rol === "speler" ? "speler" : "ouders", adres: o.adres, tekst: o.tekst, door: o.naam, basis: o.basis });
 }
 
-async function nieuwVanThuis(o: { s: Speler; van: "ouders" | "speler"; tekst: string; door: string | null; basis: string }): Promise<Uitkomst> {
+async function nieuwVanThuis(o: { s: Speler; van: "ouders" | "speler"; adres: string; tekst: string; door: string | null; basis: string }): Promise<Uitkomst> {
   const tekst = o.tekst.trim();
   if (tekst.length < 2) return { ok: false, bericht: "Schrijf eerst je bericht." };
   const sinds = new Date(Date.now() - 864e5).toISOString();
@@ -472,7 +496,15 @@ async function nieuwVanThuis(o: { s: Speler; van: "ouders" | "speler"; tekst: st
   const berichtId = randomUUID();
   const { error } = await db()
     .from("jeugd_trainerberichten")
-    .insert({ id: berichtId, speler_id: o.s.id, van: o.van, tekst, door: o.door?.slice(0, 120) || null, naar_speler: o.van === "speler" });
+    .insert({
+      id: berichtId,
+      speler_id: o.s.id,
+      van: o.van,
+      tekst,
+      door: o.door?.slice(0, 120) || null,
+      naar_speler: o.van === "speler",
+      adres: o.adres.trim().toLowerCase(),
+    });
   if (error) return { ok: false, bericht: "Bewaren lukte niet. Probeer het later opnieuw." };
   const wie = await meldAanTrainers({ s: o.s, berichtId, van: o.van, door: o.door, tekst, basis: o.basis });
   return { ok: true, bericht: `Verstuurd. ${wie} krijgt een melding.`, berichtId };

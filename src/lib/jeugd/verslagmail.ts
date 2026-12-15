@@ -9,14 +9,15 @@ import { MELDINGEN, meldOverSpeler } from "@/lib/mijn-kws/push";
 /**
  * De mail "het verslag staat klaar", vanaf info@kwslinkhout.be.
  *
- * Ze vertrekt één keer per speler en per ronde, zodra alles rond is:
- * - de trainer heeft zijn evaluatie afgewerkt en het verslag vrijgegeven;
- * - de speler heeft zijn evaluatie doorgestuurd;
- * - de ouders hebben hun evaluatie doorgestuurd.
- * Wat als laatste gebeurt, maakt niet uit: elke stap roept deze functie op.
+ * Ze vertrekt één keer per speler en per ronde, zodra:
+ * - de trainer zijn evaluatie afgewerkt en het verslag vrijgegeven heeft;
+ * - de speler zijn evaluatie doorgestuurd heeft.
+ * Of de ouders hun vragen al invulden, speelt geen rol. Wat als laatste
+ * gebeurt, maakt niet uit: elke stap roept deze functie op.
  *
- * Er gaat één mail, naar wie de link van de speler kreeg (de speler zelf of
- * de ouder die voor hem invulde). Het gaat over de evaluatie van de speler.
+ * De mail gaat naar wie de link van de speler kreeg (de speler zelf of de
+ * ouder die voor hem invulde). Vullen de ouders apart in (gescheiden ouders),
+ * dan kregen beide ouders die link, en krijgen ze elk een mail.
  *
  * Dubbel versturen kan niet: de rij in jeugd_mails krijgt een vaste id per
  * trainersevaluatie, dus een tweede poging botst op de sleutel. Mislukt de
@@ -29,8 +30,8 @@ import { MELDINGEN, meldOverSpeler } from "@/lib/mijn-kws/push";
 /**
  * Na elke stap die het verslag dichterbij brengt (vrijgeven, of een speler of
  * ouder die indient): de melding in Mijn KWS zodra het verslag zichtbaar is
- * (trainer vrijgegeven en speler ingevuld), en de mail zodra ook de ouders
- * ingevuld hebben. Beide gaan maar één keer.
+ * (trainer vrijgegeven en speler ingevuld), en tegelijk de mail. Beide gaan
+ * maar één keer.
  */
 export async function naVerslagStap(rondeId: string, spelerId: string, basis: string): Promise<void> {
   try {
@@ -62,7 +63,7 @@ function vasteId(evaluatieId: string): string {
 }
 
 export type VerslagMailUitkomst =
-  | { verstuurd: true; naar: string; test: string | null }
+  | { verstuurd: true; naar: string[]; test: string | null }
   | { verstuurd: false; reden: string };
 
 /**
@@ -91,14 +92,9 @@ async function probeer(rondeId: string, spelerId: string, basis: string, alsVrij
   const sleutel = process.env.RESEND_API_KEY;
   if (!sleutel) return { verstuurd: false, reden: "geen RESEND_API_KEY" };
 
-  const [trainer, eigen, ouders] = await Promise.all([
-    evaluatieVanSpeler(rondeId, spelerId, "trainer"),
-    evaluatieVanSpeler(rondeId, spelerId, "speler"),
-    evaluatieVanSpeler(rondeId, spelerId, "ouders"),
-  ]);
+  const [trainer, eigen] = await Promise.all([evaluatieVanSpeler(rondeId, spelerId, "trainer"), evaluatieVanSpeler(rondeId, spelerId, "speler")]);
   if (!trainer?.ingediend || (!trainer.vrijgegeven && !alsVrijgegeven)) return { verstuurd: false, reden: "verslag nog niet vrijgegeven" };
   if (!eigen?.ingediend || !eigen.token) return { verstuurd: false, reden: "speler heeft nog niet ingevuld" };
-  if (!ouders?.ingediend) return { verstuurd: false, reden: "ouders hebben nog niet ingevuld" };
 
   const [r, s, { data: ploeg }, { data: mails }] = await Promise.all([
     leesRonde(rondeId),
@@ -114,71 +110,84 @@ async function probeer(rondeId: string, spelerId: string, basis: string, alsVrij
   ]);
   if (!r || !s) return { verstuurd: false, reden: "ronde of speler niet gevonden" };
   const rijen = (mails ?? []) as { id: string; adres: string; links: string[] | null; status: string }[];
-  const id = vasteId(trainer.id);
-  if (rijen.some((m) => m.id === id)) return { verstuurd: false, reden: "al verstuurd" };
 
-  // Naar wie: het adres dat de link van de speler per mail kreeg. Werd de link
-  // anders gedeeld, dan dezelfde regel als bij de uitnodiging: het eigen adres
-  // van de speler, anders de eerste ouder met een adres.
-  const kreeg = rijen.find((m) => m.status === "verstuurd" && m.links?.includes("speler") && !m.adres.startsWith("test:"));
+  // Naar wie: de adressen die de link van de speler per mail kregen (bij apart
+  // invullende ouders zijn dat er twee). Werd de link anders gedeeld, dan
+  // dezelfde regel als bij de uitnodiging: het eigen adres van de speler,
+  // anders de eerste ouder met een adres.
+  const kregen = [
+    ...new Set(
+      rijen
+        .filter((m) => m.status === "verstuurd" && m.links?.includes("speler") && !m.links.includes("verslag") && !m.adres.startsWith("test:"))
+        .map((m) => adres(m.adres))
+        .filter((a): a is string => Boolean(a)),
+    ),
+  ];
   const eigenAdres = adres(s.email);
-  const naar = adres(kreeg?.adres) ?? eigenAdres ?? s.ouders.map((o) => adres(o.email)).find(Boolean) ?? null;
-  if (!naar) return { verstuurd: false, reden: "geen mailadres" };
-  const naarSpeler = naar === eigenAdres;
-  const ouder = s.ouders.find((o) => adres(o.email) === naar);
-  const voornaamOuder = (ouder?.naam ?? "").trim().split(/\s+/)[0] ?? "";
+  const eerste = eigenAdres ?? s.ouders.map((o) => adres(o.email)).find(Boolean) ?? null;
+  const lijst = kregen.length ? kregen : eerste ? [eerste] : [];
+  if (!lijst.length) return { verstuurd: false, reden: "geen mailadres" };
 
   const ploegKort = (ploeg?.kort as string | undefined) ?? "jeugd";
-  const m = maakVerslagMail({
-    voornaam: s.voornaam,
-    aan: naarSpeler ? s.voornaam : LOS.test(voornaamOuder) ? "" : voornaamOuder,
-    naarSpeler,
-    link: `${basis}/evaluatie/${eigen.token}`,
-    ploeg: ploegKort,
-    ronde: r.naam,
-    basis,
-  });
-
   const test = process.env.EVALUATIE_MAIL_TEST?.trim() || null;
-  const rij = {
-    // Een testmail krijgt een losse id: die mag de echte mail later niet tegenhouden.
-    id: test ? randomUUID() : id,
-    ronde_id: rondeId,
-    speler_id: spelerId,
-    ploeg_id: trainer.ploeg_id,
-    adres: test ? `test:${naar}` : naar,
-    links: ["verslag", `evaluatie:${trainer.id}`],
-    door: "automatisch",
-  };
-  const { data: res, error } = await db().rpc("jeugd_mail_reserveer", { p_rijen: [rij], p_max: MAILS_PER_DAG });
-  if (error) {
-    // 23505: de vaste id bestaat al, er vertrok intussen al een mail.
-    if (error.code === "23505") return { verstuurd: false, reden: "al verstuurd" };
-    throw new Error(`Reserveren: ${error.message}`);
-  }
-  const r0 = (Array.isArray(res) ? res[0] : res) as { ok: boolean } | null;
-  if (!r0?.ok) throw new Error(`daglimiet van ${MAILS_PER_DAG} mails bereikt`);
-
-  try {
-    const antwoord = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${sleutel}`, "Content-Type": "application/json", "Idempotency-Key": `verslag-${rij.id}` },
-      body: JSON.stringify({
-        from: process.env.EVALUATIE_MAIL_FROM ?? `KWS Linkhout <${CLUB_ADRES}>`,
-        to: [test ?? naar],
-        reply_to: CLUB_ADRES,
-        subject: test ? `[TEST voor ${naar}] ${m.onderwerp}` : m.onderwerp,
-        html: m.html,
-        text: m.tekst,
-      }),
+  const verstuurd: string[] = [];
+  for (const [i, naar] of lijst.entries()) {
+    // De eerste ontvanger houdt de oude vaste id (zo telt een mail van voor deze regel nog mee).
+    const id = vasteId(i === 0 ? trainer.id : `${trainer.id}:${naar}`);
+    if (rijen.some((m) => m.id === id)) continue;
+    const naarSpeler = naar === eigenAdres;
+    const ouder = s.ouders.find((o) => adres(o.email) === naar);
+    const voornaamOuder = (ouder?.naam ?? "").trim().split(/\s+/)[0] ?? "";
+    const m = maakVerslagMail({
+      voornaam: s.voornaam,
+      aan: naarSpeler ? s.voornaam : LOS.test(voornaamOuder) ? "" : voornaamOuder,
+      naarSpeler,
+      link: `${basis}/evaluatie/${eigen.token}`,
+      ploeg: ploegKort,
+      ronde: r.naam,
+      basis,
     });
-    const json = (await antwoord.json().catch(() => null)) as { id?: string; message?: string } | null;
-    if (!antwoord.ok || !json?.id) throw new Error(json?.message ?? `Resend antwoordde ${antwoord.status}`);
-    await db().from("jeugd_mails").update({ status: "verstuurd", resend_id: json.id }).eq("id", rij.id);
-    return { verstuurd: true, naar, test };
-  } catch (e) {
-    // Weg met de rij, zodat een volgende stap het opnieuw kan proberen.
-    await db().from("jeugd_mails").delete().eq("id", rij.id);
-    throw e;
+    const rij = {
+      // Een testmail krijgt een losse id: die mag de echte mail later niet tegenhouden.
+      id: test ? randomUUID() : id,
+      ronde_id: rondeId,
+      speler_id: spelerId,
+      ploeg_id: trainer.ploeg_id,
+      adres: test ? `test:${naar}` : naar,
+      links: ["verslag", `evaluatie:${trainer.id}`],
+      door: "automatisch",
+    };
+    const { data: res, error } = await db().rpc("jeugd_mail_reserveer", { p_rijen: [rij], p_max: MAILS_PER_DAG });
+    if (error) {
+      // 23505: de vaste id bestaat al, er vertrok intussen al een mail.
+      if (error.code === "23505") continue;
+      throw new Error(`Reserveren: ${error.message}`);
+    }
+    const r0 = (Array.isArray(res) ? res[0] : res) as { ok: boolean } | null;
+    if (!r0?.ok) throw new Error(`daglimiet van ${MAILS_PER_DAG} mails bereikt`);
+
+    try {
+      const antwoord = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${sleutel}`, "Content-Type": "application/json", "Idempotency-Key": `verslag-${rij.id}` },
+        body: JSON.stringify({
+          from: process.env.EVALUATIE_MAIL_FROM ?? `KWS Linkhout <${CLUB_ADRES}>`,
+          to: [test ?? naar],
+          reply_to: CLUB_ADRES,
+          subject: test ? `[TEST voor ${naar}] ${m.onderwerp}` : m.onderwerp,
+          html: m.html,
+          text: m.tekst,
+        }),
+      });
+      const json = (await antwoord.json().catch(() => null)) as { id?: string; message?: string } | null;
+      if (!antwoord.ok || !json?.id) throw new Error(json?.message ?? `Resend antwoordde ${antwoord.status}`);
+      await db().from("jeugd_mails").update({ status: "verstuurd", resend_id: json.id }).eq("id", rij.id);
+      verstuurd.push(naar);
+    } catch (e) {
+      // Weg met de rij, zodat een volgende stap het opnieuw kan proberen.
+      await db().from("jeugd_mails").delete().eq("id", rij.id);
+      throw e;
+    }
   }
+  return verstuurd.length ? { verstuurd: true, naar: verstuurd, test } : { verstuurd: false, reden: "al verstuurd" };
 }

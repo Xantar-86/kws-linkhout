@@ -17,11 +17,14 @@ export function BerichtAanThuis({
   ontvangers,
   eerder,
   voorstel,
+  apart = false,
 }: {
   spelerId: string;
   voornaam: string;
   ontvangers: Ontvanger[];
   eerder: boolean;
+  /** De ouders vullen apart in (gescheiden ouders): berichten blijven per ouder. */
+  apart?: boolean;
   /** Een tekst die al klaarstaat (een herinnering voor de evaluatie); het formulier staat dan meteen open. */
   voorstel?: string;
 }) {
@@ -108,7 +111,9 @@ export function BerichtAanThuis({
           </label>
         ))}
         <p className="text-xs text-inkt-600">
-          De ouders zien het gesprek altijd in Mijn KWS, ook als je enkel {voornaam} aanduidt. De jeugdcoördinator leest mee.
+          {apart
+            ? `De ouders vullen apart in: elke ouder ziet in Mijn KWS enkel wat naar hem of haar ging, plus wat je naar ${voornaam} stuurt. De jeugdcoördinator leest mee.`
+            : `De ouders zien het gesprek altijd in Mijn KWS, ook als je enkel ${voornaam} aanduidt. De jeugdcoördinator leest mee.`}
         </p>
       </fieldset>
       <label className="grid gap-1">

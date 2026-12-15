@@ -22,8 +22,16 @@ import { evaluatiesVanSpeler, instellingen, isOpen, profielVan, ronde as leesRon
 import { Verslag } from "@/components/jeugd/Verslag";
 import { NaastElkaar } from "@/components/jeugd/NaastElkaar";
 import { Evolutie, Vergelijking, domeinScores } from "@/components/jeugd/Grafieken";
-import { ContactToevoegen, GegevensAanpassen, KleineActie, NotitieToevoegen } from "@/components/jeugd/Formulieren";
-import { blessureHersteld, contactToevoegen, contactVerwijderen, gegevensBewaren, notitieToevoegen, notitieVerwijderen } from "../../evaluatie-acties";
+import { ContactToevoegen, GegevensAanpassen, KleineActie, NotitieToevoegen, OudersApart } from "@/components/jeugd/Formulieren";
+import {
+  blessureHersteld,
+  contactToevoegen,
+  contactVerwijderen,
+  gegevensBewaren,
+  notitieToevoegen,
+  notitieVerwijderen,
+  oudersApartZetten,
+} from "../../evaluatie-acties";
 import { AandachtFormulier } from "../../Formulieren";
 import { ToestemmingKaart } from "../../ToestemmingWeergave";
 import { toestemmingenVanSpeler } from "@/lib/jeugd/toestemming";
@@ -34,6 +42,7 @@ import { TIJDENS, dmj, ongevallenVan, uitersteDatum } from "@/lib/mijn-kws/ongev
 import { gesprekVan, markeerGelezen, ontvangersVoor } from "@/lib/jeugd/trainerbericht";
 import { TrainerGesprek } from "@/components/jeugd/TrainerGesprek";
 import { BerichtAanThuis } from "../../BerichtAanThuis";
+import { isApart, naamVanOuder, ouderAdressen } from "@/lib/jeugd/apart";
 
 const STATUS: Record<string, { tekst: string; kleur: string }> = {
   komt: { tekst: "Aanwezig", kleur: "bg-emerald-50 text-emerald-800" },
@@ -109,7 +118,7 @@ export default async function Fiche({ params, searchParams }: { params: Promise<
   const actieveBlessure = notities.find((n) => n.soort === "blessure" && (!n.tot || n.tot >= nu));
 
   // Evaluaties: alleen rondes waar al iets in staat.
-  const metInhoud = evals.filter((x) => x.trainer?.ingediend || x.speler?.ingediend || x.ouders?.ingediend || x.keeperstrainer?.ingediend);
+  const metInhoud = evals.filter((x) => x.trainer?.ingediend || x.speler?.ingediend || x.alleOuders.some((e) => e.ingediend) || x.keeperstrainer?.ingediend);
   const punten = metInhoud.map((x) => ({
     ronde: x.ronde.naam,
     trainer: x.trainer?.ingediend ? domeinScores(x.trainer.antwoorden) : {},
@@ -230,6 +239,25 @@ export default async function Fiche({ params, searchParams }: { params: Promise<
               </ul>
             )}
             <ContactToevoegen actie={contactToevoegen} spelerId={s.id} />
+            {(s.ouders_apart || (coordinatorZicht && ouderAdressen(s).length >= 2)) && (
+              <div className="grid gap-1.5 border-t border-zand-200 pt-3">
+                {s.ouders_apart ? (
+                  <p className="text-sm text-inkt-800">
+                    <strong>De ouders vullen apart in.</strong> Elke ouder krijgt een eigen evaluatie en eigen berichten, en ziet niet wat de andere schreef.
+                    <span className="block text-xs text-inkt-600">
+                      Sinds {datumKort(s.ouders_apart.op)}, gezet door {s.ouders_apart.door}.
+                      {!isApart(s) && " Er staat nu maar één ouder met een mailadres: tot er een tweede bijkomt, vullen ze samen in."}
+                    </span>
+                  </p>
+                ) : (
+                  <p className="text-xs text-inkt-600">
+                    Gescheiden ouders? Dan vult elke ouder de vragen voor de ouders apart in, met een eigen mail, en ziet niet wat de andere schreef.
+                    Ouders kunnen dit ook zelf aanzetten in Mijn KWS.
+                  </p>
+                )}
+                {coordinatorZicht && <OudersApart actie={oudersApartZetten} speler={s.id} aan={Boolean(s.ouders_apart)} />}
+              </div>
+            )}
           </Kaart>
 
           <Kaart
@@ -338,7 +366,7 @@ export default async function Fiche({ params, searchParams }: { params: Promise<
               ) : (
                 <TrainerGesprek berichten={gesprek} kant="staf" voornaam={s.voornaam} />
               )}
-              <BerichtAanThuis spelerId={s.id} voornaam={s.voornaam} ontvangers={ontvangers} eerder={gesprek.length > 0} voorstel={voorstel} />
+              <BerichtAanThuis spelerId={s.id} voornaam={s.voornaam} ontvangers={ontvangers} eerder={gesprek.length > 0} voorstel={voorstel} apart={isApart(s)} />
             </Kaart>
           </section>
 
@@ -482,7 +510,7 @@ export default async function Fiche({ params, searchParams }: { params: Promise<
                     <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2">
                       <span className="font-semibold">{x.ronde.naam}</span>
                       <span className="text-xs text-inkt-600">
-                        {[x.trainer?.ingediend && "trainer", x.keeperstrainer?.ingediend && "keeperstrainer", x.speler?.ingediend && "speler", x.ouders?.ingediend && "ouders"]
+                        {[x.trainer?.ingediend && "trainer", x.keeperstrainer?.ingediend && "keeperstrainer", x.speler?.ingediend && "speler", x.alleOuders.some((e) => e.ingediend) && "ouders"]
                           .filter(Boolean)
                           .join(", ")}
                         {x.trainer?.besproken_op && <> · besproken {datumKort(x.trainer.besproken_op)}</>}
@@ -520,12 +548,16 @@ export default async function Fiche({ params, searchParams }: { params: Promise<
                           <Verslag rol="trainer" profiel={profielVan(x.keeperstrainer, x.ronde)} inst={inst} a={x.keeperstrainer.antwoorden} />
                         </div>
                       )}
-                      {x.ouders?.ingediend && (
-                        <div className="grid gap-2">
-                          <h4 className="font-display text-base font-bold uppercase">Ouders{x.ouders.ingevuld_door ? `: ${x.ouders.ingevuld_door}` : ""}</h4>
-                          <Verslag rol="ouders" profiel={profielVan(x.ouders, x.ronde)} inst={inst} a={x.ouders.antwoorden} vertrouwelijk={coordinatorZicht} />
-                        </div>
-                      )}
+                      {x.alleOuders
+                        .filter((e) => e.ingediend)
+                        .map((e) => (
+                          <div key={e.id} className="grid gap-2">
+                            <h4 className="font-display text-base font-bold uppercase">
+                              {e.ouder ? `Ouder apart: ${naamVanOuder(s, e.ouder)}` : `Ouders${e.ingevuld_door ? `: ${e.ingevuld_door}` : ""}`}
+                            </h4>
+                            <Verslag rol="ouders" profiel={profielVan(e, x.ronde)} inst={inst} a={e.antwoorden} vertrouwelijk={coordinatorZicht} />
+                          </div>
+                        ))}
                     </div>
                   </details>
                 );

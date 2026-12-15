@@ -24,6 +24,7 @@ import { PER_DAG, TAKEN, aanmeldingenVandaag, bewaarVrijwilliger } from "@/lib/m
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
 import { aandachtUitFormulier } from "@/lib/jeugd/aandacht-velden";
+import { zetOudersApart } from "@/lib/jeugd/apart-zetten";
 
 export type Staat = { fout?: string; ok?: string; link?: string; limiet?: boolean } | null;
 
@@ -100,7 +101,7 @@ export async function berichtSturen(_vorige: Staat, form: FormData): Promise<Sta
   if (tekst.length < 2) return { fout: "Schrijf eerst je bericht." };
   const evaluatieId = String(form.get("evaluatie") ?? "") || undefined;
   const naam = m.rol === "speler" ? `${m.speler.voornaam} ${m.speler.achternaam}` : m.speler.ouders.find((o) => o.email && normaal(o.email) === ik.email)?.naam?.trim() || null;
-  const r = await stuurNaarClub({ m, tekst, naam, evaluatieId, basis: await basisUrl() });
+  const r = await stuurNaarClub({ m, adres: ik.email, tekst, naam, evaluatieId, basis: await basisUrl() });
   if (!r.ok) return { fout: r.bericht };
   revalidatePath(`/mijn-kws/speler/${m.speler.id}`);
   return { ok: r.bericht };
@@ -114,7 +115,7 @@ export async function trainerBerichtSturen(_vorige: Staat, form: FormData): Prom
   const tekst = String(form.get("tekst") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 4000);
   if (tekst.length < 2) return { fout: "Schrijf eerst je bericht." };
   const naam = m.rol === "speler" ? `${m.speler.voornaam} ${m.speler.achternaam}` : m.speler.ouders.find((o) => o.email && normaal(o.email) === ik.email)?.naam?.trim() || null;
-  const r = await antwoordViaMijnKws({ s: m.speler, rol: m.rol, tekst, naam, basis: await basisUrl() });
+  const r = await antwoordViaMijnKws({ s: m.speler, rol: m.rol, adres: ik.email, tekst, naam, basis: await basisUrl() });
   if (!r.ok) return { fout: r.bericht };
   revalidatePath(`/mijn-kws/speler/${m.speler.id}`);
   revalidatePath(`/spelers/speler/${m.speler.id}`);
@@ -204,4 +205,21 @@ export async function meldingenWissen(): Promise<void> {
   const ik = await vereisAccount();
   await wisAlleMeldingen(ik.id);
   revalidatePath("/mijn-kws/meldingen");
+}
+
+/**
+ * Een ouder zet "wij vullen apart in" aan (gescheiden ouders). Uitzetten kan
+ * enkel de jeugdcoördinator, zodat de ene ouder het niet ongedaan maakt voor
+ * de andere. Loopt er een evaluatie, dan krijgt de andere ouder meteen een
+ * eigen mail.
+ */
+export async function oudersApartAanzetten(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisAccount();
+  const m = await mijnSpeler(ik, String(form.get("speler") ?? ""));
+  if (!m || m.rol !== "ouder") return { fout: "Enkel een ouder kan dit aanzetten." };
+  const naam = m.speler.ouders.find((o) => o.email && normaal(o.email) === ik.email)?.naam?.trim() || "een ouder";
+  const uit = await zetOudersApart({ spelerId: m.speler.id, aan: true, door: `${naam} (Mijn KWS)`, basis: await basisUrl(), meteenMailen: true });
+  revalidatePath(`/mijn-kws/speler/${m.speler.id}`);
+  revalidatePath("/mijn-kws");
+  return uit.ok ? { ok: uit.bericht } : { fout: uit.bericht };
 }

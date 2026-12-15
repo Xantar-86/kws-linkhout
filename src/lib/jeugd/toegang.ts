@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { nieuwZout, versleutel } from "@/lib/beheerders";
+import { TOON_DEMO, isDemo } from "@/lib/jeugd/demo";
 import { db } from "@/lib/supabase";
 
 /**
@@ -183,8 +184,13 @@ export function magAandacht(g: Gebruiker, spelerPloegen: string[]): boolean {
  * Mag deze gebruiker de evaluatie van de trainer invullen? Enkel een trainer
  * van die ploeg. Bestuur en coördinator kijken mee maar vullen niet in; de
  * keeperstrainer heeft zijn eigen evaluatie via Keepers.
+ *
+ * Uitzondering voor de handleiding: lokaal (TOON_DEMO=1) mag de beheerder de
+ * demoploegen invullen, om te tonen hoe het werkt. Live geldt dit nooit, en
+ * echte ploegen blijven altijd voorbehouden aan hun trainer.
  */
 export function magEvaluatieInvullen(g: Gebruiker, ploegId: string): boolean {
+  if (TOON_DEMO && g.beheerder && isDemo(ploegId)) return true;
   return g.rol === "trainer" && g.ploegen.includes(ploegId);
 }
 
