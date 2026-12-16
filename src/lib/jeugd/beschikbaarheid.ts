@@ -1,6 +1,7 @@
 import { db } from "@/lib/supabase";
 import { gekozenMoment, nuInBelgie, overlapt, voorbij, type Bezet, type Blok, type Moment } from "./afspraak-tekst";
 import type { Afspraak } from "./afspraak";
+import { TOON_DEMO, isDemo } from "./demo";
 
 /**
  * De agenda van een trainer voor gesprekken met ouders.
@@ -34,7 +35,8 @@ type AfspraakKort = Pick<Afspraak, "id" | "ronde_id" | "speler_id" | "ploeg_id" 
 async function afsprakenVanTrainer(gebruikerId: string): Promise<AfspraakKort[]> {
   const { data, error } = await db().from("jeugd_afspraken").select(AFSPRAAK_VELDEN).eq("trainer_id", gebruikerId).range(0, 999);
   if (error) throw new Error(`Afspraken: ${error.message}`);
-  return (data ?? []) as AfspraakKort[];
+  // Gesprekken met de verzonnen demospelers tellen enkel lokaal mee (TOON_DEMO=1), live nooit.
+  return ((data ?? []) as AfspraakKort[]).filter((a) => TOON_DEMO || !isDemo(a.speler_id));
 }
 
 /** De gesprekken van deze trainer die al vaststaan en nog moeten komen, behalve die van één afspraak. */
