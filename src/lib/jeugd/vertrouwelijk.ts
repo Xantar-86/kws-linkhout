@@ -18,8 +18,12 @@ export function leestVertrouwelijk(ik: Pick<Gebruiker, "rol">): boolean {
   return ik.rol !== "trainer";
 }
 
+/** Opvulling zoals "/", "nihil" of "geen opmerkingen": geen echte boodschap voor de coördinator. */
+const OPVULLING = /^(?:[\s/\\.\-_x*]*|nihil|niets|niks|geen|nee|neen|nvt|n\.?v\.?t|geen (?:opmerkingen?|vragen|vragen of opmerkingen)|(?:nee|neen),? (?:bedankt|dank (?:u|je))|niets te melden|alles ok[eé]?|ok[eé]?)$/i;
+
 export function vertrouwelijkeTekst(a: Antwoorden | null | undefined): string {
-  return a?.teksten?.[VERTROUWELIJK_ID]?.trim() ?? "";
+  const t = a?.teksten?.[VERTROUWELIJK_ID]?.trim() ?? "";
+  return OPVULLING.test(t.replace(/[.!\s]+$/, "")) ? "" : t;
 }
 
 // ---------------------------------------------------------------------------

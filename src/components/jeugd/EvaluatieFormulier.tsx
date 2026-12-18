@@ -161,6 +161,7 @@ export function EvaluatieFormulier(props: FormulierProps) {
             rows={v.regels ?? 2}
             maxLength={2000}
             disabled={alleenLezen}
+            placeholder={v.invul}
             value={a.teksten?.[v.id] ?? ""}
             onChange={(e) => tekst(v.id, e.target.value)}
             className={veld}

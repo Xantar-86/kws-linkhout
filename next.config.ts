@@ -89,14 +89,6 @@ const nextConfig: NextConfig = {
           destination: '/sponsoring',
         },
       ],
-      // De stabiliteitstraining is een aparte app (Vercel-project
-      // krachtschema, bron apps/kracht-app). Ze staat daar zelf ook op
-      // /stabiliteitstraining, zodat al haar links hier gewoon kloppen, en ze
-      // komt van dezelfde site: aanmelden en de cookie blijven hier.
-      afterFiles: [
-        { source: '/stabiliteitstraining', destination: 'https://krachtschema.vercel.app/stabiliteitstraining' },
-        { source: '/stabiliteitstraining/:pad*', destination: 'https://krachtschema.vercel.app/stabiliteitstraining/:pad*' },
-      ],
     };
   },
   async headers() {

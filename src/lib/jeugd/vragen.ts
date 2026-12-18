@@ -37,7 +37,7 @@ export type Voor = "veld" | "keeper";
 
 export type Vraag =
   | { id: string; soort: "score"; tekst: string; ik?: string; groepen: Groep[]; vanaf?: number; voor?: Voor }
-  | { id: string; soort: "tekst"; tekst: string; groepen: Groep[]; vanaf?: number; hint?: string; vertrouwelijk?: boolean; regels?: number }
+  | { id: string; soort: "tekst"; tekst: string; groepen: Groep[]; vanaf?: number; hint?: string; vertrouwelijk?: boolean; regels?: number; invul?: string }
   | { id: string; soort: "posities"; tekst: string; groepen: Groep[]; vanaf?: number; hint?: string; voor?: Voor }
   | { id: string; soort: "taken"; tekst: string; groepen: Groep[]; vanaf?: number }
   | { id: string; soort: "werkpunten"; tekst: string; groepen: Groep[]; vanaf?: number; hint?: string };
@@ -294,7 +294,8 @@ export const OUDERS: Rubriek[] = [
         id: "o11",
         soort: "tekst",
         tekst: "Vraag of opmerking enkel voor de jeugdcoördinator",
-        hint: "Dit ziet de trainer niet.",
+        hint: "Niet verplicht. Dit ziet de trainer niet.",
+        invul: "Laat dit vak leeg, tenzij je de jeugdcoördinator iets wil laten weten.",
         groepen: A,
         vertrouwelijk: true,
       },

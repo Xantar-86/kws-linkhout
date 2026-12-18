@@ -42,6 +42,8 @@ const ZONDER_OMLIJSTING = [
   "bericht",
   // Mijn KWS, de omgeving voor spelers en ouders: eigen kop, werkt ook als app.
   "mijn-kws",
+  // De stabiliteitstraining voor de spelers: eigen kop, werkt als app op de gsm.
+  "stabiliteitstraining",
 ];
 
 export function SiteOmlijsting({ children }: { children: React.ReactNode }) {

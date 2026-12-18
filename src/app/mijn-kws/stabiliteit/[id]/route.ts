@@ -1,10 +1,9 @@
 import { huidigAccount, mijnSpeler } from "@/lib/mijn-kws/toegang";
-import { krachtKoppelAdres } from "@/lib/mijn-kws/kracht";
+import { meldAan } from "@/lib/stabiliteit/sessie";
 
 /**
- * Opent de stabiliteitstraining met deze speler al aangemeld. Het bewijs wordt
- * pas hier gemaakt, op het moment van de klik, zodat het nooit in een pagina
- * blijft staan.
+ * Opent de stabiliteitstraining met deze speler al aangemeld. Enkel voor een
+ * speler die bij het account in Mijn KWS hoort.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const naar = (adres: string) =>
@@ -14,5 +13,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!a.akkoord) return naar("/mijn-kws/akkoord");
   const m = await mijnSpeler(a, (await params).id);
   if (!m) return naar("/mijn-kws");
-  return naar(krachtKoppelAdres(m) ?? "/stabiliteitstraining");
+  await meldAan(m.speler.id);
+  return naar("/stabiliteitstraining");
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { motion, useScroll, useSpring, useTransform } from "framer-motion";
+import { useSelectedLayoutSegment } from "next/navigation";
 
 /**
  * Een haarlijn boven aan het scherm die volloopt met de pagina.
@@ -17,6 +18,8 @@ import { motion, useScroll, useSpring, useTransform } from "framer-motion";
  * hij hapert.
  */
 export function Voortgang() {
+  // De stabiliteitstraining is een app met haar eigen voortgang: daar geen lijn.
+  const segment = useSelectedLayoutSegment();
   const { scrollYProgress } = useScroll();
 
   const breedte = useSpring(scrollYProgress, {
@@ -31,6 +34,7 @@ export function Voortgang() {
   // eerste pixel oplicht, trekt de aandacht weg van de hero.
   const dekking = useTransform(scrollYProgress, [0, 0.02, 0.04], [0, 0, 1]);
 
+  if (segment === "stabiliteitstraining") return null;
   return (
     <motion.div
       aria-hidden="true"

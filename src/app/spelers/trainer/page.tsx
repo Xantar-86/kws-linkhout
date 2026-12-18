@@ -45,6 +45,12 @@ export default async function Trainer() {
   ]);
   const spelers = new Map(((spelersData ?? []) as { id: string; voornaam: string; achternaam: string; ploegen: string[] }[]).map((s) => [s.id, s]));
   const [gevraagd, berichten, agenda] = await Promise.all([gevraagdeGesprekken(standen), gesprekkenVanSpelers([...spelers.keys()]), agendaVan(ik.id)]);
+  // Wie vandaag de stabiliteitstraining deed.
+  const stabVandaag = new Set<string>();
+  if (spelers.size) {
+    const { data: st } = await db().from("stab_dagen").select("speler_id").eq("datum", nu).gt("gedaan", 0).in("speler_id", [...spelers.keys()]);
+    for (const r of (st ?? []) as { speler_id: string }[]) stabVandaag.add(r.speler_id);
+  }
   const vastGesprek = agenda.flatMap((d) => d.items.filter((i) => i.soort === "vast").map((i) => ({ op: i.op, duur: i.duur })));
   const nieuweBerichten = berichten.reduce((n, g) => n + g.ongelezen, 0);
   const gesprekOpen = gevraagd.filter((g) => !g.besproken).length;
@@ -85,6 +91,31 @@ export default async function Trainer() {
         <Tegel getal={nogInTeVullen} label={`${nogInTeVullen === 1 ? "evaluatie" : "evaluaties"} nog in te vullen${zelf ? "" : " door de trainers"}`} href="#evaluaties" />
         <Tegel getal={geblesseerd.length} label={geblesseerd.length === 1 ? "speler geblesseerd" : "spelers geblesseerd"} href="#blessures" />
       </div>
+
+      <section id="stabiliteit" className="grid scroll-mt-6 gap-3 rounded-2xl border border-inkt-900/10 bg-gradient-to-br from-inkt-900 to-inkt-800 p-5 text-white shadow-zacht md:grid-cols-[1fr_auto] md:items-center">
+        <div className="grid gap-1">
+          <h2 className="font-display text-2xl font-bold uppercase">Stabiliteitstraining</h2>
+          <p className="max-w-2xl text-sm text-white/70">
+            Thuisoefeningen voor je spelers, met timer. Volg wie traint, voeg eigen oefeningen toe voor je ploeg of verberg wat niet past.
+          </p>
+          {ploegen.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {ploegen.map((p) => {
+                const ids = [...spelers.values()].filter((s) => s.ploegen.includes(p.id)).map((s) => s.id);
+                const n = ids.filter((id) => stabVandaag.has(id)).length;
+                return (
+                  <Link key={p.id} href={`/spelers/stabiliteit?ploeg=${p.id}`} className="rounded-full bg-white/10 px-3 py-1 text-sm hover:bg-white/20">
+                    <span className="font-semibold">{p.kort}</span> <span className="text-white/60">· vandaag {n}/{ids.length}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>
+        <Link href="/spelers/stabiliteit" className="inline-flex items-center justify-center rounded-xl bg-primary-600 px-5 py-3 font-semibold text-white hover:bg-primary-700">
+          Naar het overzicht
+        </Link>
+      </section>
 
       <GesprekkenSectie
         lijst={gevraagd}
