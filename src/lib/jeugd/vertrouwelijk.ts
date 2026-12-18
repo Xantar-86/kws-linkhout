@@ -19,7 +19,8 @@ export function leestVertrouwelijk(ik: Pick<Gebruiker, "rol">): boolean {
 }
 
 /** Opvulling zoals "/", "nihil" of "geen opmerkingen": geen echte boodschap voor de coördinator. */
-const OPVULLING = /^(?:[\s/\\.\-_x*]*|nihil|niets|niks|geen|nee|neen|nvt|n\.?v\.?t|geen (?:opmerkingen?|vragen|vragen of opmerkingen)|(?:nee|neen),? (?:bedankt|dank (?:u|je))|niets te melden|alles ok[eé]?|ok[eé]?)$/i;
+const OPVULLING =
+  /^(?:[\s/\\.\-_x*]*|nihil|niets|niks|geen|nee|neen|nope|nvt|n\.?v\.?t|nstr|niet van toepassing|geen (?:opmerkingen?|vragen|vragen of opmerkingen)|(?:nee|neen),? (?:hoor|bedankt|dank (?:u|je))|niets (?:te melden|speciaals?)|(?:momenteel|voorlopig|nu) (?:niet|niets)|alles (?:ok[eé]?|goed|in orde)|ok[eé]?)$/i;
 
 export function vertrouwelijkeTekst(a: Antwoorden | null | undefined): string {
   const t = a?.teksten?.[VERTROUWELIJK_ID]?.trim() ?? "";
