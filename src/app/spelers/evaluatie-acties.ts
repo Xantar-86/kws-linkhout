@@ -38,6 +38,7 @@ import { meldEvaluatieIngevuld } from "@/lib/jeugd/meldingen";
 import { speler as leesSpeler } from "@/lib/jeugd/gegevens";
 import { magMailen } from "@/lib/jeugd/toegang";
 import { datumLang } from "./Onderdelen";
+import { REDENEN, UITLEG_MAX } from "@/lib/jeugd/niet-ingevuld";
 import { antwoordVoorbeeld, clubBerichtVoorbeeld, ontvangers, verstuurAntwoord, verstuurClubBericht } from "@/lib/jeugd/antwoord";
 
 const DATUM = /^\d{4}-\d{2}-\d{2}$/;
@@ -255,12 +256,53 @@ export async function trainerBewaren(_vorige: Staat, form: FormData): Promise<St
       ingevuld_door: ik.naam,
       ingediend: indienen ? new Date().toISOString() : e.ingediend,
       bijgewerkt: new Date().toISOString(),
+      ...(indienen ? { niet_ingevuld_reden: null, niet_ingevuld_op: null, niet_ingevuld_door: null } : {}),
     })
     .eq("id", e.id);
   if (error) return { fout: `Bewaren mislukt: ${error.message}` };
   revalidatePath(`/spelers/evaluaties/${e.ronde_id}`, "layout");
   revalidatePath(`/spelers/speler/${e.speler_id}`);
   return { ok: indienen ? "Ingediend. Aanpassen mag nog." : "Tussentijds bewaard." };
+}
+
+/**
+ * De evaluatie afsluiten zonder in te vullen (bv. langdurig gekwetst), of dat
+ * weer ongedaan maken. Voor de trainer en de keeperstrainer; coördinator,
+ * bestuur en beheerder mogen het ook. Er volgt geen verslag; speler en ouders
+ * kunnen nog invullen maar krijgen geen herinneringen meer.
+ */
+export async function nietInvullen(_vorige: Staat, form: FormData): Promise<Staat> {
+  const ik = await vereisGebruiker();
+  const e = await evaluatie(String(form.get("id") ?? ""));
+  if (!e || (e.rol !== "trainer" && e.rol !== "keeperstrainer")) return { fout: "Geen toegang tot deze evaluatie." };
+  const mag =
+    e.rol === "keeperstrainer"
+      ? magKeepers(ik) || (e.ploeg_id ? magMailen(ik, e.ploeg_id) : false)
+      : Boolean(e.ploeg_id) && (magEvaluatieInvullen(ik, e.ploeg_id!) || magMailen(ik, e.ploeg_id!));
+  if (!mag) return { fout: "Enkel de trainer of de jeugdcoördinator kan dit." };
+  const terug = form.get("terug") === "1";
+  let velden: { niet_ingevuld_reden: string | null; niet_ingevuld_op: string | null; niet_ingevuld_door: string | null };
+  if (terug) {
+    velden = { niet_ingevuld_reden: null, niet_ingevuld_op: null, niet_ingevuld_door: null };
+  } else {
+    if (e.ingediend) return { fout: "Deze evaluatie is al ingediend." };
+    const reden = REDENEN.find((x) => x.id === String(form.get("reden") ?? ""));
+    if (!reden) return { fout: "Kies een reden." };
+    const uitleg = String(form.get("uitleg") ?? "").replace(/\s+/g, " ").trim().slice(0, UITLEG_MAX);
+    if (reden.id === "andere" && !uitleg) return { fout: "Schrijf kort welke reden." };
+    velden = {
+      niet_ingevuld_reden: uitleg ? (reden.id === "andere" ? uitleg : `${reden.tekst}: ${uitleg}`) : reden.tekst,
+      niet_ingevuld_op: new Date().toISOString(),
+      niet_ingevuld_door: ik.naam,
+    };
+  }
+  const { error } = await db().from("jeugd_evaluaties").update(velden).eq("id", e.id);
+  if (error) return { fout: `Bewaren mislukt: ${error.message}` };
+  revalidatePath(`/spelers/evaluaties/${e.ronde_id}`, "layout");
+  revalidatePath("/spelers/keepers", "layout");
+  revalidatePath("/spelers/trainer");
+  revalidatePath(`/spelers/speler/${e.speler_id}`);
+  return { ok: terug ? "Je kan de evaluatie weer invullen." : "Afgesloten zonder invullen." };
 }
 
 /**
@@ -296,6 +338,7 @@ export async function keeperstrainerBewaren(_vorige: Staat, form: FormData): Pro
       ingevuld_door: ik.naam,
       ingediend: indienen ? new Date().toISOString() : e.ingediend,
       bijgewerkt: new Date().toISOString(),
+      ...(indienen ? { niet_ingevuld_reden: null, niet_ingevuld_op: null, niet_ingevuld_door: null } : {}),
     })
     .eq("id", e.id);
   if (error) return { fout: `Bewaren mislukt: ${error.message}` };

@@ -92,6 +92,8 @@ export async function herinneringPlan(r: Ronde, ploegId: string, ploegKort: stri
     const s = spelers.get(u.spelerId);
     const lijst = perSpeler.get(u.spelerId);
     if (!s || !lijst) continue;
+    // De trainer sloot de evaluatie af zonder invullen (bv. lange blessure): geen herinneringen meer.
+    if (lijst.some((e) => e.rol === "trainer" && e.niet_ingevuld_op)) continue;
     const eigen = lijst.find((e) => e.rol === "speler");
     const oudersRijen = lijst.filter((e) => e.rol === "ouders");
     // Apart invullende ouders: de rij van deze ouder. Anders de gedeelde rij.

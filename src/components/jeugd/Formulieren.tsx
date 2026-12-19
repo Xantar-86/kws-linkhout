@@ -4,6 +4,7 @@ import { kopieer } from "@/lib/kopieer";
 import { useActionState, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { maakUitnodiging, type Uitnodiging } from "@/lib/jeugd/uitnodiging";
 import { MailVoorbeeldVenster, type MailVoorbeeld } from "./MailVoorbeeldVenster";
+import { REDENEN, UITLEG_MAX } from "@/lib/jeugd/niet-ingevuld";
 
 type Staat = { fout?: string; ok?: string; voorbeeld?: MailVoorbeeld[] } | null;
 type Actie = (vorige: Staat, form: FormData) => Promise<Staat>;
@@ -961,5 +962,89 @@ export function ClubMailVoorbeeld({ mails }: { mails: { label: string; onderwerp
         />
       </div>
     </details>
+  );
+}
+
+/**
+ * Een evaluatie afsluiten zonder in te vullen (bv. langdurig gekwetst), met
+ * een reden. Staat ze al zo, dan toont het blok de reden en een knop om ze
+ * toch in te vullen.
+ */
+export function NietInvullen({
+  actie,
+  id,
+  voornaam,
+  huidig,
+  magAanpassen,
+}: {
+  actie: Actie;
+  id: string;
+  voornaam: string;
+  huidig: { reden: string | null; door: string | null; op: string } | null;
+  magAanpassen: boolean;
+}) {
+  const [staat, verstuur, bezig] = useActionState(actie, null);
+  const [open, zetOpen] = useState(false);
+  const [reden, zetReden] = useState<string>("");
+
+  if (huidig) {
+    const op = new Date(huidig.op).toLocaleDateString("nl-BE", { day: "numeric", month: "long", timeZone: "Europe/Brussels" });
+    return (
+      <div className="grid gap-2 rounded-xl border border-zand-300 bg-zand-50 p-4 text-sm text-inkt-800">
+        <p className="font-semibold text-inkt-900">Afgesloten zonder invullen</p>
+        <p>
+          Reden: {huidig.reden ?? "geen reden opgegeven"}. Afgesloten{huidig.door ? ` door ${huidig.door}` : ""} op {op}.
+        </p>
+        <p className="text-inkt-600">
+          Er komt geen verslag voor {voornaam}. Speler en ouders kunnen hun vragen nog invullen, maar krijgen geen herinneringen meer.
+        </p>
+        {magAanpassen && (
+          <form action={verstuur}>
+            <input type="hidden" name="id" value={id} />
+            <input type="hidden" name="terug" value="1" />
+            <button className={knopLicht} disabled={bezig}>{bezig ? "Even geduld..." : "Toch invullen"}</button>
+          </form>
+        )}
+        <Melding staat={staat} />
+      </div>
+    );
+  }
+  if (!magAanpassen) return null;
+  if (!open) {
+    return (
+      <button type="button" onClick={() => zetOpen(true)} className="w-fit text-sm font-medium text-inkt-600 underline decoration-zand-300 underline-offset-4 hover:text-primary-700">
+        Kan je deze evaluatie niet invullen? Bijvoorbeeld bij een lange blessure.
+      </button>
+    );
+  }
+  return (
+    <form action={verstuur} className="grid gap-3 rounded-xl border border-zand-300 bg-white p-4 text-sm">
+      <input type="hidden" name="id" value={id} />
+      <div className="grid gap-0.5">
+        <p className="font-semibold text-inkt-900">Afsluiten zonder invullen</p>
+        <p className="text-inkt-700">
+          Dan telt deze evaluatie niet meer als &quot;nog te doen&quot;. Er komt geen verslag voor {voornaam}. Je kan het later nog ongedaan maken.
+        </p>
+      </div>
+      <fieldset className="grid gap-1.5">
+        <legend className="mb-1 font-medium text-inkt-800">Reden</legend>
+        {REDENEN.map((r) => (
+          <label key={r.id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-zand-300 px-3 py-2 has-[:checked]:border-primary-700 has-[:checked]:bg-primary-50">
+            <input type="radio" name="reden" value={r.id} checked={reden === r.id} onChange={() => zetReden(r.id)} className="accent-primary-700" />
+            {r.tekst}
+          </label>
+        ))}
+      </fieldset>
+      <label className="grid gap-1 font-medium text-inkt-800">
+        {reden === "andere" ? "Welke reden?" : "Toelichting (niet verplicht)"}
+        <input name="uitleg" type="text" maxLength={UITLEG_MAX} required={reden === "andere"} className={veld} placeholder={reden === "gekwetst" ? "Bijvoorbeeld: kruisband, out tot maart" : ""} />
+        <span className="text-xs font-normal text-inkt-600">De coördinator ziet de reden. Speler en ouders niet.</span>
+      </label>
+      <Melding staat={staat} />
+      <div className="flex flex-wrap gap-2">
+        <button className={knop} disabled={bezig || !reden}>{bezig ? "Even geduld..." : "Afsluiten zonder invullen"}</button>
+        <button type="button" onClick={() => zetOpen(false)} className={knopLicht}>Annuleren</button>
+      </div>
+    </form>
   );
 }

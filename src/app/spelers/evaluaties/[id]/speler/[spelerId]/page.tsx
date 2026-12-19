@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { magEvaluatieInvullen, magPloeg } from "@/lib/jeugd/toegang";
+import { magEvaluatieInvullen, magMailen, magPloeg } from "@/lib/jeugd/toegang";
 import { aanwezigheid, leeftijd, periodes, siteFoto, speler as leesSpeler } from "@/lib/jeugd/gegevens";
 import {
   evaluatiesVanRonde,
@@ -16,11 +16,11 @@ import {
   zorgVoorEvaluaties,
 } from "@/lib/jeugd/evaluatie";
 import { EvaluatieFormulier } from "@/components/jeugd/EvaluatieFormulier";
-import { Besproken, GesprekVerplicht, KeeperKnop } from "@/components/jeugd/Formulieren";
+import { Besproken, GesprekVerplicht, KeeperKnop, NietInvullen } from "@/components/jeugd/Formulieren";
 import { Vergelijking } from "@/components/jeugd/Grafieken";
 import { Verslag } from "@/components/jeugd/Verslag";
 import { GROEP_NAAM, KEEPER_VANAF } from "@/lib/jeugd/vragen";
-import { besprokenZetten, gesprekVerplichten, keeperZetten, trainerBewaren } from "../../../../evaluatie-acties";
+import { besprokenZetten, gesprekVerplichten, keeperZetten, nietInvullen, trainerBewaren } from "../../../../evaluatie-acties";
 import { Balk, Kaart, Portret, tijdstip } from "../../../../Onderdelen";
 import { rondeVoorPagina } from "../../gedeeld";
 import { naamVanOuder } from "@/lib/jeugd/apart";
@@ -77,6 +77,9 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
   const a = aanw.get(spelerId);
   const coordinatorZicht = ik.rol !== "trainer";
   const invullen = magEvaluatieInvullen(ik, tr.ploeg_id);
+  // Afsluiten zonder invullen (bv. lange blessure): de trainer, of de coördinator en het bestuur.
+  const nietIngevuld = tr.niet_ingevuld_op ? { reden: tr.niet_ingevuld_reden, door: tr.niet_ingevuld_door, op: tr.niet_ingevuld_op } : null;
+  const magNiet = !tr.ingediend && (invullen || magMailen(ik, tr.ploeg_id));
   const modus = gesprekVoor(r, spelerId);
   const og = oudersGesprek(alleOuders);
   const oudersGesprekAntwoord = og.ingevuld ? { wil: og.wil, waarover: og.waarover ?? undefined } : undefined;
@@ -132,7 +135,17 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
               </Link>
             </div>
           )}
-          {invullen ? (
+          {(nietIngevuld || magNiet) && (
+            <NietInvullen
+              key={`niet-${tr.id}-${tr.niet_ingevuld_op ?? ""}`}
+              actie={nietInvullen}
+              id={tr.id}
+              voornaam={s.voornaam}
+              huidig={nietIngevuld}
+              magAanpassen={magNiet || Boolean(nietIngevuld && (invullen || magMailen(ik, tr.ploeg_id)))}
+            />
+          )}
+          {nietIngevuld ? null : invullen ? (
             <EvaluatieFormulier
               key={`${tr.id}-${profiel.keeper ? "k" : "v"}`}
               rol="trainer"

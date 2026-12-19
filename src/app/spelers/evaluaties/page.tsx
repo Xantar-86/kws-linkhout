@@ -14,14 +14,14 @@ export default async function Evaluaties() {
   const zichtbaar = alle.filter((r) => ik.beheerder || r.ploegen.some((p) => magPloeg(ik, p)));
   const ids = zichtbaar.filter((r) => r.status === "verstuurd").map((r) => r.id);
   const { data } = ids.length
-    ? await db().from("jeugd_evaluaties").select("ronde_id, rol, ingediend").in("ronde_id", ids).range(0, 19999)
+    ? await db().from("jeugd_evaluaties").select("ronde_id, rol, ingediend, niet_ingevuld_op").in("ronde_id", ids).range(0, 19999)
     : { data: [] };
   const tel = new Map<string, Record<string, { klaar: number; n: number }>>();
-  for (const e of (data ?? []) as { ronde_id: string; rol: string; ingediend: string | null }[]) {
+  for (const e of (data ?? []) as { ronde_id: string; rol: string; ingediend: string | null; niet_ingevuld_op: string | null }[]) {
     const t = tel.get(e.ronde_id) ?? {};
     const x = (t[e.rol] ??= { klaar: 0, n: 0 });
     x.n++;
-    if (e.ingediend) x.klaar++;
+    if (e.ingediend || e.niet_ingevuld_op) x.klaar++;
     tel.set(e.ronde_id, t);
   }
   const d = vandaag();

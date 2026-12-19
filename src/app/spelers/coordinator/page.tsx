@@ -36,6 +36,7 @@ const STATUS: Record<Status, { kleur: string; tekst: string }> = {
   leeg: { kleur: "bg-zand-100 text-inkt-600", tekst: "nog niet" },
   bezig: { kleur: "bg-amber-100 text-amber-900", tekst: "bezig" },
   ingediend: { kleur: "bg-emerald-100 text-emerald-900", tekst: "ingevuld" },
+  niet: { kleur: "bg-zand-200 text-inkt-800", tekst: "niet ingevuld" },
 };
 
 function Drie({ v }: { v: PerRol }) {

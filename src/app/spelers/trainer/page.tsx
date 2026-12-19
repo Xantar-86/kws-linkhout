@@ -61,13 +61,19 @@ export default async function Trainer() {
     .map((s) => {
       const lijst = [...s.perSpeler.entries()].filter(([id]) => spelers.has(id));
       const telling = (rol: "trainer" | "speler" | "ouders") =>
-        lijst.filter(([, v]) => (rol === "ouders" ? oudersStatus(v.alleOuders) : status(v[rol])) === "ingediend").length;
+        lijst.filter(([, v]) => {
+          const st = rol === "ouders" ? oudersStatus(v.alleOuders) : status(v[rol]);
+          return st === "ingediend" || (rol === "trainer" && st === "niet");
+        }).length;
+      // Afgesloten zonder invullen (bv. lange blessure) telt niet meer als te doen, ook niet thuis.
+      const niet = (v: (typeof lijst)[number][1]) => status(v.trainer) === "niet";
       const nogTeDoen = lijst
-        .filter(([, v]) => status(v.trainer) !== "ingediend")
+        .filter(([, v]) => status(v.trainer) !== "ingediend" && !niet(v))
         .map(([id, v]) => ({ s: spelers.get(id)!, bezig: status(v.trainer) === "bezig" }))
         .sort((a, b) => a.s.voornaam.localeCompare(b.s.voornaam, "nl"));
       // Wie thuis nog niet invulde: de ouders, of de speler zelf als die een eigen evaluatie heeft.
       const thuisOpen = lijst
+        .filter(([, v]) => !niet(v))
         .map(([id, v]) => ({ s: spelers.get(id)!, ouders: oudersStatus(v.alleOuders) !== "ingediend", speler: Boolean(v.speler) && status(v.speler) !== "ingediend" }))
         .filter((x) => x.ouders || x.speler)
         .sort((a, b) => a.s.voornaam.localeCompare(b.s.voornaam, "nl"));

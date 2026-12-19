@@ -71,11 +71,15 @@ export type Evaluatie = {
   besproken_op: string | null;
   vrijgegeven: string | null;
   bijgewerkt: string;
+  /** De trainer sloot de evaluatie af zonder in te vullen; ingediend blijft dan leeg (geen verslag). */
+  niet_ingevuld_reden: string | null;
+  niet_ingevuld_op: string | null;
+  niet_ingevuld_door: string | null;
 };
 
 const RONDE_VELDEN = "id, naam, seizoen, open_van, open_tot, ploegen, aangemaakt_door, aangemaakt, status, keuze, eigen, verstuurd, gesprek, gesprek_spelers, keeper_spelers";
 const EVAL_VELDEN =
-  "id, ronde_id, speler_id, rol, ploeg_id, ouder, groep, u, token, antwoorden, ingevuld_door, ingediend, besproken_op, vrijgegeven, bijgewerkt";
+  "id, ronde_id, speler_id, rol, ploeg_id, ouder, groep, u, token, antwoorden, ingevuld_door, ingediend, besproken_op, vrijgegeven, bijgewerkt, niet_ingevuld_reden, niet_ingevuld_op, niet_ingevuld_door";
 
 /** Een rij uit de database, met oude spelersantwoorden omgezet naar de gedeelde ids. */
 function rij(x: unknown): Evaluatie {
@@ -343,9 +347,10 @@ export function heeftIets(e: Evaluatie | undefined): boolean {
   return Boolean(a.scores && Object.keys(a.scores).length) || Boolean(a.teksten && Object.keys(a.teksten).length);
 }
 
-export type Status = "leeg" | "bezig" | "ingediend";
+export type Status = "leeg" | "bezig" | "ingediend" | "niet";
 export function status(e: Evaluatie | undefined): Status {
   if (!e) return "leeg";
   if (e.ingediend) return "ingediend";
+  if (e.niet_ingevuld_op) return "niet";
   return heeftIets(e) ? "bezig" : "leeg";
 }

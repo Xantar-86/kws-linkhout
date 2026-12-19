@@ -13,7 +13,8 @@ import {
 import { EvaluatieFormulier } from "@/components/jeugd/EvaluatieFormulier";
 import { Verslag } from "@/components/jeugd/Verslag";
 import { GROEP_NAAM } from "@/lib/jeugd/vragen";
-import { keeperstrainerBewaren } from "../../../evaluatie-acties";
+import { keeperstrainerBewaren, nietInvullen } from "../../../evaluatie-acties";
+import { NietInvullen } from "@/components/jeugd/Formulieren";
 import { Balk, Kaart, Portret, tijdstip } from "../../../Onderdelen";
 
 export const metadata = { title: "Keepersevaluatie" };
@@ -86,17 +87,29 @@ export default async function KeeperInvullen({ params }: { params: Promise<{ ron
             Jouw evaluatie als keeperstrainer: dezelfde vragen als de trainer, vanuit wat je op de keeperstraining ziet. Ze staat bij de speler naast die
             van de trainer. Speler en ouders zien ze niet.
           </p>
-          <EvaluatieFormulier
-            key={kt.id}
-            rol="trainer"
-            profiel={profiel}
-            inst={inst}
-            start={kt.antwoorden ?? {}}
-            verborgen={{ id: kt.id }}
-            actie={keeperstrainerBewaren}
-            ingediend={kt.ingediend}
-            knopTekst="Indienen"
-          />
+          {(kt.niet_ingevuld_op || !kt.ingediend) && (
+            <NietInvullen
+              key={`niet-${kt.id}-${kt.niet_ingevuld_op ?? ""}`}
+              actie={nietInvullen}
+              id={kt.id}
+              voornaam={s.voornaam}
+              huidig={kt.niet_ingevuld_op ? { reden: kt.niet_ingevuld_reden, door: kt.niet_ingevuld_door, op: kt.niet_ingevuld_op } : null}
+              magAanpassen
+            />
+          )}
+          {!kt.niet_ingevuld_op && (
+            <EvaluatieFormulier
+              key={kt.id}
+              rol="trainer"
+              profiel={profiel}
+              inst={inst}
+              start={kt.antwoorden ?? {}}
+              verborgen={{ id: kt.id }}
+              actie={keeperstrainerBewaren}
+              ingediend={kt.ingediend}
+              knopTekst="Indienen"
+            />
+          )}
         </div>
 
         <aside className="grid content-start gap-5">

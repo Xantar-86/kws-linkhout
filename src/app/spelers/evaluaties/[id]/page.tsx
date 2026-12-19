@@ -34,10 +34,15 @@ const CHIP: Record<string, { tekst: string; kleur: string }> = {
   leeg: { tekst: "Nog niet", kleur: "bg-zand-100 text-inkt-700" },
   bezig: { tekst: "Bezig", kleur: "bg-amber-50 text-amber-800" },
   ingediend: { tekst: "Ingediend", kleur: "bg-emerald-50 text-emerald-800" },
+  niet: { tekst: "Niet ingevuld", kleur: "bg-zand-200 text-inkt-800" },
 };
 
-function Chip({ s }: { s: keyof typeof CHIP }) {
-  return <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${CHIP[s].kleur}`}>{CHIP[s].tekst}</span>;
+function Chip({ s, titel }: { s: keyof typeof CHIP; titel?: string | null }) {
+  return (
+    <span title={titel ?? undefined} className={`rounded-md px-2 py-0.5 text-xs font-medium ${CHIP[s].kleur}`}>
+      {CHIP[s].tekst}
+    </span>
+  );
 }
 
 export default async function RondePagina({ params }: { params: Promise<{ id: string }> }) {
@@ -145,7 +150,7 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
           .filter((x): x is { s: Speler; v: PerRol } => Boolean(x.s))
           .sort((a, b) => `${a.s.voornaam} ${a.s.achternaam}`.localeCompare(`${b.s.voornaam} ${b.s.achternaam}`, "nl"));
         const klaar = (rol: Evaluatie["rol"]) =>
-          rijen.filter((x) => (rol === "ouders" ? oudersStatus(x.v.alleOuders) === "ingediend" : x.v[rol]?.ingediend)).length;
+          rijen.filter((x) => (rol === "ouders" ? oudersStatus(x.v.alleOuders) === "ingediend" : x.v[rol]?.ingediend || x.v[rol]?.niet_ingevuld_op)).length;
         const opVraag = r.gesprek === "op_vraag";
         const oudersWillen = (v: PerRol) => oudersGesprek(v.alleOuders).wil;
         const gesprekken = rijen.filter(({ s, v }) => gesprekVoor(r, s.id) === "verplicht" || oudersWillen(v)).length;
@@ -236,7 +241,8 @@ export default async function RondePagina({ params }: { params: Promise<{ id: st
                     <div className="grid gap-1">
                       <span className="text-xs text-inkt-600">Trainer</span>
                       <span className="flex flex-wrap items-center gap-2">
-                        <Chip s={status(v.trainer)} />
+                        <Chip s={status(v.trainer)} titel={v.trainer?.niet_ingevuld_reden} />
+                        {v.trainer?.niet_ingevuld_reden && <span className="text-xs text-inkt-600">{v.trainer.niet_ingevuld_reden}</span>}
                         {!v.trainer?.besproken_op && afspraken.has(`${id}|${s.id}`) && (
                           <Link href={`/spelers/evaluaties/${id}/speler/${s.id}#gesprek`} title="Gesprek met de ouders">
                             <AfspraakLabel a={afspraken.get(`${id}|${s.id}`)!} />
