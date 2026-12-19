@@ -33,7 +33,7 @@ import { AfspraakLabel } from "@/components/jeugd/Afspraak";
 const CHIP: Record<string, { tekst: string; kleur: string }> = {
   leeg: { tekst: "Nog niet", kleur: "bg-zand-100 text-inkt-700" },
   bezig: { tekst: "Bezig", kleur: "bg-amber-50 text-amber-800" },
-  ingediend: { tekst: "Ingevuld", kleur: "bg-emerald-50 text-emerald-800" },
+  ingediend: { tekst: "Ingediend", kleur: "bg-emerald-50 text-emerald-800" },
 };
 
 function Chip({ s }: { s: keyof typeof CHIP }) {

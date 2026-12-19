@@ -260,7 +260,7 @@ export async function trainerBewaren(_vorige: Staat, form: FormData): Promise<St
   if (error) return { fout: `Bewaren mislukt: ${error.message}` };
   revalidatePath(`/spelers/evaluaties/${e.ronde_id}`, "layout");
   revalidatePath(`/spelers/speler/${e.speler_id}`);
-  return { ok: indienen ? "Afgewerkt en bewaard." : "Tussentijds bewaard." };
+  return { ok: indienen ? "Ingediend. Aanpassen mag nog." : "Tussentijds bewaard." };
 }
 
 /**
@@ -302,7 +302,7 @@ export async function keeperstrainerBewaren(_vorige: Staat, form: FormData): Pro
   revalidatePath("/spelers/keepers", "layout");
   revalidatePath(`/spelers/evaluaties/${e.ronde_id}`, "layout");
   revalidatePath(`/spelers/speler/${e.speler_id}`);
-  return { ok: indienen ? "Afgewerkt en bewaard." : "Tussentijds bewaard." };
+  return { ok: indienen ? "Ingediend. Aanpassen mag nog." : "Tussentijds bewaard." };
 }
 
 /** Na het gesprek met de speler: datum vastleggen en het verslag zichtbaar maken voor speler en ouders. */

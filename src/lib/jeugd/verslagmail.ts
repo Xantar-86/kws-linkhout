@@ -10,7 +10,7 @@ import { MELDINGEN, meldOverSpeler } from "@/lib/mijn-kws/push";
  * De mail "het verslag staat klaar", vanaf info@kwslinkhout.be.
  *
  * Ze vertrekt één keer per speler en per ronde, zodra:
- * - de trainer zijn evaluatie afgewerkt en het verslag vrijgegeven heeft;
+ * - de trainer zijn evaluatie ingediend en het verslag vrijgegeven heeft;
  * - de speler zijn evaluatie doorgestuurd heeft.
  * Of de ouders hun vragen al invulden, speelt geen rol. Wat als laatste
  * gebeurt, maakt niet uit: elke stap roept deze functie op.

@@ -95,7 +95,7 @@ export default async function KeeperInvullen({ params }: { params: Promise<{ ron
             verborgen={{ id: kt.id }}
             actie={keeperstrainerBewaren}
             ingediend={kt.ingediend}
-            knopTekst="Afwerken"
+            knopTekst="Indienen"
           />
         </div>
 
@@ -106,7 +106,7 @@ export default async function KeeperInvullen({ params }: { params: Promise<{ ron
           </Kaart>
           <Kaart
             titel="Trainer"
-            rechts={<span className="text-xs text-inkt-600">{tr?.ingediend ? `afgewerkt${tr.ingevuld_door ? ` door ${tr.ingevuld_door}` : ""}` : "nog niet afgewerkt"}</span>}
+            rechts={<span className="text-xs text-inkt-600">{tr?.ingediend ? `ingediend${tr.ingevuld_door ? ` door ${tr.ingevuld_door}` : ""}` : "nog niet ingediend"}</span>}
           >
             {trainerZichtbaar && tr ? (
               <Verslag rol="trainer" profiel={profielVan(tr, r)} inst={inst} a={tr.antwoorden} />

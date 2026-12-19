@@ -143,12 +143,12 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
               actie={trainerBewaren}
               vorigeWerkpunten={vorige}
               ingediend={tr.ingediend}
-              knopTekst="Afwerken"
+              knopTekst="Indienen"
             />
           ) : (
             <Kaart
               titel="Evaluatie van de trainer"
-              rechts={<span className="text-xs text-inkt-600">{tr.ingediend ? "afgewerkt" : heeftIets(tr) ? "bezig" : "nog niet ingevuld"}</span>}
+              rechts={<span className="text-xs text-inkt-600">{tr.ingediend ? "ingediend" : heeftIets(tr) ? "bezig" : "nog niet ingevuld"}</span>}
             >
               <p className="text-sm text-inkt-700">Enkel de trainer van {kort.get(tr.ploeg_id)} vult deze evaluatie in. Jij kijkt mee.</p>
               {heeftIets(tr) ? (
@@ -238,7 +238,7 @@ export default async function TrainerInvullen({ params }: { params: Promise<{ id
               titel="Keeperstrainer"
               rechts={
                 <span className="text-xs text-inkt-600">
-                  {kt?.ingediend ? `afgewerkt${kt.ingevuld_door ? ` door ${kt.ingevuld_door}` : ""}` : kt && kt.ingevuld_door ? "bezig" : "nog niet ingevuld"}
+                  {kt?.ingediend ? `ingediend${kt.ingevuld_door ? ` door ${kt.ingevuld_door}` : ""}` : kt && kt.ingevuld_door ? "bezig" : "nog niet ingevuld"}
                 </span>
               }
             >

@@ -20,7 +20,7 @@ export const metadata = { title: "Keepers" };
 const STATUS = {
   leeg: { tekst: "nog te doen", klasse: "bg-zand-100 text-inkt-700" },
   bezig: { tekst: "bezig", klasse: "bg-amber-50 text-amber-800" },
-  ingediend: { tekst: "afgewerkt", klasse: "bg-emerald-50 text-emerald-800" },
+  ingediend: { tekst: "ingediend", klasse: "bg-emerald-50 text-emerald-800" },
 } as const;
 
 export default async function Keepers() {
@@ -69,7 +69,7 @@ export default async function Keepers() {
             <>
               {" "}
               <strong>
-                {teDoen === 0 ? "Je hebt alle keepers afgewerkt." : `Nog ${teDoen} van de ${totaal} ${totaal === 1 ? "keeper" : "keepers"} te doen.`}
+                {teDoen === 0 ? "Je hebt alle keepers ingediend." : `Nog ${teDoen} van de ${totaal} ${totaal === 1 ? "keeper" : "keepers"} te doen.`}
               </strong>
             </>
           )}
