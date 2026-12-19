@@ -2,9 +2,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { db } from "@/lib/supabase";
 import { speler as leesSpeler } from "./gegevens";
 import { CLUB_ADRES, MAILS_PER_DAG } from "./clubmail";
-import { adressen, coordinatorMail, vertrouwelijkeTekst } from "./vertrouwelijk";
+import { coordinatorOntvangers, vertrouwelijkeTekst } from "./vertrouwelijk";
 import type { Gebruiker } from "./toegang";
-import { isDemo } from "./demo";
 import type { Antwoorden } from "./vragen";
 
 /**
@@ -14,7 +13,7 @@ import type { Antwoorden } from "./vragen";
  * vanuit KWS Linkhout, is ondertekend met de naam van wie antwoordt en heeft
  * een knop "Reageer". Via die knop zien de ouders het hele gesprek op de site
  * en kunnen ze reageren; hun reactie staat dan bij de opmerking, de opmerking
- * gaat weer open en het coördinatoradres krijgt een melding.
+ * gaat weer open en de coördinatoren en het bestuur krijgen een melding.
  *
  * Alles staat in jeugd_berichten. De antwoorden van de club staan daarnaast
  * in jeugd_mails, zodat ze meetellen voor het daglimiet van de jeugdmails.
@@ -381,6 +380,7 @@ export async function verstuurAntwoord(o: {
 export type GesprekVoorOuders = {
   evaluatieId: string;
   spelerId: string;
+  ploegId: string | null;
   voornaam: string;
   ploeg: string;
   ronde: string;
@@ -417,6 +417,7 @@ export async function gesprekVanCode(code: string): Promise<GesprekVoorOuders | 
   return {
     evaluatieId,
     spelerId: e.speler_id as string,
+    ploegId: (e.ploeg_id as string | null) ?? null,
     voornaam: s?.voornaam ?? "je kind",
     ploeg: (p?.kort as string | undefined) ?? "",
     ronde: (r?.naam as string | undefined) ?? "evaluatie",
@@ -440,11 +441,11 @@ export async function reageer(o: { code: string; tekst: string; naam: string | n
   const { error } = await db().from("jeugd_berichten").insert({ evaluatie_id: g.evaluatieId, van: "ouders", tekst: o.tekst, door: o.naam });
   if (error) return { ok: false, bericht: "Bewaren mislukt. Probeer het later opnieuw." };
   await db().from("jeugd_evaluaties").update({ vertrouwelijk_afgehandeld: null, vertrouwelijk_afgehandeld_door: null }).eq("id", g.evaluatieId);
-  await meldReactie({ ...g, tekst: o.tekst, naam: o.naam, basis: o.basis });
+  await meldReactie({ ...g, tekst: o.tekst, naam: o.naam, basis: o.basis, ploegIds: g.ploegId ? [g.ploegId] : [] });
   return { ok: true, bericht: "Bedankt, je reactie is goed aangekomen bij de jeugdcoördinatoren." };
 }
 
-/** Mail naar het coördinatoradres (zoals bij een nieuwe opmerking). Faalt nooit naar de ouders toe. */
+/** Mail naar de coördinatoren en het bestuur (zoals bij een nieuwe opmerking). Faalt nooit naar de ouders toe. */
 export async function meldReactie(m: {
   spelerId: string;
   voornaam: string;
@@ -455,12 +456,12 @@ export async function meldReactie(m: {
   basis: string;
   /** Een nieuw bericht uit Mijn KWS in plaats van een reactie op een antwoord. */
   nieuw?: boolean;
+  /** Voor welke ploegen: de coördinatoren daarvan krijgen de mail (het bestuur altijd). */
+  ploegIds: string[];
 }): Promise<void> {
   try {
     // In testmodus naar het testadres; bij een demospeler nooit naar de echte coördinatoren.
-    const test = testAdres();
-    if (isDemo(m.spelerId) && !test) return;
-    const naar = test ? [test] : adressen(await coordinatorMail());
+    const naar = await coordinatorOntvangers(m.spelerId, m.ploegIds);
     const key = process.env.RESEND_API_KEY;
     if (!naar.length || !key) return;
     const link = `${m.basis}/spelers/coordinator#${m.nieuw ? "berichten" : "opmerkingen"}`;

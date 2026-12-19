@@ -22,8 +22,8 @@ type Rij = {
 type Staf = { id: string; naam: string; email: string | null; rollen: string[]; ploegen: string[] };
 
 const GROEPEN = [
-  { rol: "bestuur", titel: "Bestuur", uitleg: "Ziet alle ploegen, de coördinatorpagina en de vertrouwelijke opmerkingen van ouders." },
-  { rol: "coordinator", titel: "Coördinatoren", uitleg: "Zien de aangevinkte ploegen, de coördinatorpagina en de vertrouwelijke opmerkingen van ouders." },
+  { rol: "bestuur", titel: "Bestuur", uitleg: "Telt ook als coördinator, voor alle ploegen: coördinatorpagina, vertrouwelijke opmerkingen en de mails daarover." },
+  { rol: "coordinator", titel: "Coördinatoren", uitleg: "Zien de aangevinkte ploegen, de coördinatorpagina en de vertrouwelijke opmerkingen van ouders, en krijgen de mails daarover." },
   { rol: "trainer", titel: "Trainers", uitleg: "Zien de aangevinkte ploegen. Het vak enkel voor de coördinator zien ze niet." },
 ] as const;
 
@@ -86,6 +86,9 @@ export default async function Beheer({ searchParams }: { searchParams: Promise<{
   const zonder = stafLijst.filter((s) => !(s.email && bekend.has(s.email.toLowerCase())));
   const met = stafLijst.filter((s) => s.email && bekend.has(s.email.toLowerCase()));
   const voorstel = stafLijst.find((s) => s.id === stafId);
+  const echt = ((gebruikers.data ?? []) as Rij[]).filter((g) => !isDemoGebruiker(g));
+  const aantalBestuur = echt.filter((g) => g.rol === "bestuur").length;
+  const aantalCoord = echt.filter((g) => g.rol === "coordinator").length;
   const telling = { actief: 0, uitgenodigd: 0, verlopen: 0 };
   for (const g of lijst) telling[toestand(g).soort]++;
   const aantallen = (sync?.aantallen ?? null) as { spelers?: number; ploegen?: number; activiteiten?: number; van?: string } | null;
@@ -216,10 +219,14 @@ export default async function Beheer({ searchParams }: { searchParams: Promise<{
             }
           >
             <p className="text-sm text-inkt-700">
-              Schrijven ouders iets in het vak &quot;enkel voor de jeugdcoördinator&quot;, dan vertrekt er een mail naar dit adres. Lezen
-              en afhandelen gebeurt op de <a href="/spelers/coordinator" className="font-medium text-primary-700 hover:underline">coördinatorpagina</a>.
+              Schrijven ouders iets in het vak &quot;enkel voor de jeugdcoördinator&quot; of sturen ze een bericht via Mijn KWS, dan
+              krijgen de coördinatoren van die ploeg en het hele bestuur een mail. Lezen en afhandelen gebeurt op de{" "}
+              <a href="/spelers/coordinator" className="font-medium text-primary-700 hover:underline">coördinatorpagina</a>.
             </p>
-            {!adres && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Nog geen adres ingesteld: er gaat nu geen mail.</p>}
+            <p className="text-sm text-inkt-700">
+              Nu krijgen {aantalBestuur} {aantalBestuur === 1 ? "bestuurslid" : "bestuursleden"} en {aantalCoord}{" "}
+              {aantalCoord === 1 ? "coördinator" : "coördinatoren"} de mails{adres ? ", plus de extra adressen hieronder" : ""}.
+            </p>
             <CoordinatorMailFormulier adres={adres} />
           </Kaart>
         </aside>

@@ -102,8 +102,8 @@ function PloegVinkjes({ ploegen, gekozen = [] }: { ploegen: PloegKeuze[]; gekoze
 
 const ROLLEN_UITLEG = [
   ["trainer", "Trainer", "Ziet de aangevinkte ploegen."],
-  ["coordinator", "Coördinator", "Aangevinkte ploegen, coördinatorpagina en vertrouwelijke opmerkingen."],
-  ["bestuur", "Bestuur", "Alle ploegen, coördinatorpagina en vertrouwelijke opmerkingen."],
+  ["coordinator", "Coördinator", "Aangevinkte ploegen, coördinatorpagina, vertrouwelijke opmerkingen en de mails daarover."],
+  ["bestuur", "Bestuur", "Telt ook als coördinator: alle ploegen, coördinatorpagina, vertrouwelijke opmerkingen en de mails daarover."],
 ] as const;
 
 function RolKeuze({ rol, setRol }: { rol: string; setRol: (r: string) => void }) {
@@ -241,9 +241,9 @@ export function CoordinatorMailFormulier({ adres }: { adres: string }) {
   return (
     <form action={actie} className="grid gap-2">
       <label className="grid gap-1 text-sm font-medium text-inkt-800">
-        Mailadres van de jeugdcoördinator
+        Extra adressen (niet verplicht)
         <input name="adres" type="text" defaultValue={adres} placeholder="naam@voorbeeld.be" className={veld} />
-        <span className="text-xs font-normal text-inkt-600">Meerdere adressen? Zet er een komma tussen. Leeg laten = geen mail.</span>
+        <span className="text-xs font-normal text-inkt-600">Voor wie de mails ook moet krijgen zonder account. Meerdere adressen? Zet er een komma tussen.</span>
       </label>
       <Melding staat={staat} />
       <div>

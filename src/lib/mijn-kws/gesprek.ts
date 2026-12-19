@@ -97,6 +97,7 @@ export async function stuurNaarClub(o: { m: MijnSpeler; adres: string; tekst: st
     naam: o.naam,
     basis: o.basis,
     nieuw: !o.evaluatieId,
+    ploegIds: o.m.ploegen.map((p) => p.id),
   });
   return { ok: true, bericht: "Verstuurd. De jeugdcoördinatoren krijgen een melding en antwoorden zo snel mogelijk." };
 }

@@ -167,7 +167,7 @@ export async function nuSynchroniseren(_vorige: Staat, form: FormData): Promise<
   }
 }
 
-/** Naar welk adres de melding over een vertrouwelijke opmerking van ouders gaat. */
+/** Extra adressen voor de melding over een vertrouwelijke opmerking (naast coördinatoren en bestuur). */
 export async function coordinatorMailBewaren(_vorige: Staat, form: FormData): Promise<Staat> {
   const ik = await vereisBeheerder();
   const ruw = String(form.get("adres") ?? "").trim();
@@ -179,7 +179,7 @@ export async function coordinatorMailBewaren(_vorige: Staat, form: FormData): Pr
     return { fout: `Bewaren mislukt: ${e instanceof Error ? e.message : String(e)}` };
   }
   revalidatePath("/spelers/beheer");
-  return { ok: lijst.length ? `Meldingen gaan naar ${lijst.join(", ")}.` : "Er gaan geen meldingen meer per mail." };
+  return { ok: lijst.length ? `Bewaard. De mails gaan ook naar ${lijst.join(", ")}.` : "Bewaard. De mails gaan enkel naar de coördinatoren en het bestuur." };
 }
 
 // ---------------------------------------------------------------------------

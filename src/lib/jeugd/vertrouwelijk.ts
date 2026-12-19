@@ -1,13 +1,14 @@
 import { db } from "@/lib/supabase";
 import { magPloeg, type Gebruiker } from "./toegang";
 import type { Antwoorden } from "./vragen";
-import { TOON_DEMO, isDemo } from "./demo";
+import { TOON_DEMO, isDemo, isDemoGebruiker } from "./demo";
 
 /**
  * Het vak "Vraag of opmerking enkel voor de jeugdcoördinator" (o11) bij de
  * vragen voor de ouders. De trainer ziet het niet. Coördinator en bestuur
  * lezen het op de coördinatorpagina; bij elke nieuwe of gewijzigde
- * opmerking vertrekt een mail naar het adres dat de beheerder instelt.
+ * opmerking vertrekt een mail naar de coördinatoren van de ploeg, het hele
+ * bestuur en de extra adressen die de beheerder instelt.
  */
 
 export const VERTROUWELIJK_ID = "o11";
@@ -40,6 +41,31 @@ export async function zetCoordinatorMail(waarde: string, door: string): Promise<
     .from("jeugd_instellingen")
     .upsert({ sleutel: SLEUTEL_MAIL, waarde, gewijzigd: new Date().toISOString(), gewijzigd_door: door });
   if (error) throw new Error(error.message);
+}
+
+/**
+ * Wie de mail krijgt over een opmerking of een bericht van ouders: de
+ * coördinatoren van de ploeg, het hele bestuur (dat telt ook als
+ * coördinator) en de extra adressen uit Beheer. In testmodus enkel het
+ * testadres; bij een demospeler nooit een echt adres.
+ */
+export async function coordinatorOntvangers(spelerId: string, ploegIds: string[]): Promise<string[]> {
+  const test = process.env.EVALUATIE_MAIL_TEST?.trim();
+  if (test) return [test];
+  if (isDemo(spelerId)) return [];
+  const [{ data, error }, extra] = await Promise.all([
+    db().from("jeugd_gebruikers").select("email, rol, ploegen").in("rol", ["bestuur", "coordinator"]),
+    coordinatorMail(),
+  ]);
+  if (error) throw new Error(error.message);
+  const uit = new Set<string>();
+  for (const g of (data ?? []) as { email: string | null; rol: string; ploegen: string[] | null }[]) {
+    if (isDemoGebruiker(g)) continue;
+    if (g.rol === "coordinator" && !(g.ploegen ?? []).some((p) => ploegIds.includes(p))) continue;
+    for (const a of adressen(g.email ?? "")) uit.add(a);
+  }
+  for (const a of adressen(extra)) uit.add(a);
+  return [...uit];
 }
 
 export function adressen(waarde: string): string[] {
@@ -162,7 +188,7 @@ export function meldingMail(m: { speler: string; ploeg: string; ronde: string; d
 }
 
 /**
- * Stuurt de melding als er een adres ingesteld is. Faalt nooit naar de
+ * Stuurt de melding naar de coördinatoren en het bestuur. Faalt nooit naar de
  * ouders toe: een probleem met de mail mag het versturen niet tegenhouden.
  */
 export async function meld(opts: {
@@ -176,7 +202,7 @@ export async function meld(opts: {
   gewijzigd: boolean;
 }): Promise<boolean> {
   try {
-    const naar = adressen(await coordinatorMail());
+    const naar = await coordinatorOntvangers(opts.spelerId, opts.ploegId ? [opts.ploegId] : []);
     const key = process.env.RESEND_API_KEY;
     if (!naar.length || !key) return false;
     const [{ data: s }, { data: p }] = await Promise.all([
