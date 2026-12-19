@@ -27,16 +27,17 @@ export function MailVoorbeeldVenster({
   if (!huidig) return null;
   return (
     <div role="dialog" aria-modal="true" aria-label="Voorbeeld van de mail" className="fixed inset-0 z-50 grid place-items-center bg-inkt-900/60 p-3 sm:p-6">
-      <div className="grid max-h-full w-full max-w-3xl grid-rows-[auto_auto_1fr_auto] overflow-hidden rounded-2xl bg-white text-left shadow-opgetild">
-        <div className="flex items-center justify-between gap-3 border-b border-zand-200 px-5 py-3">
+      {/* Kolom die nooit hoger wordt dan het scherm: het voorbeeld krimpt, de knoppen onderaan blijven altijd zichtbaar. */}
+      <div className="flex max-h-full w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white text-left shadow-opgetild">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-zand-200 px-5 py-3">
           <h3 className="font-display text-xl font-bold uppercase">Zo ziet de mail eruit</h3>
           <button type="button" onClick={onSluit} aria-label="Sluiten" className="rounded-lg p-1.5 text-inkt-600 hover:bg-zand-100">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="grid gap-2 border-b border-zand-200 px-5 py-3 text-sm">
+        <div className="grid shrink-0 gap-2 border-b border-zand-200 px-5 py-3 text-sm">
           {mails.length > 1 && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex max-h-28 flex-wrap gap-2 overflow-y-auto">
               {mails.map((m, i) => (
                 <button
                   key={`${m.aan}-${i}`}
@@ -57,8 +58,8 @@ export function MailVoorbeeldVenster({
           </p>
           <p className="text-inkt-600">{uitleg}</p>
         </div>
-        <iframe title="Voorbeeld van de mail" srcDoc={huidig.html} sandbox="" className="h-[55vh] w-full bg-[#f4f1ec]" />
-        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-zand-200 px-5 py-3">
+        <iframe title="Voorbeeld van de mail" srcDoc={huidig.html} sandbox="" className="min-h-32 w-full shrink grow basis-[55vh] bg-[#f4f1ec]" />
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-zand-200 px-5 py-3">
           <button type="button" onClick={onSluit} className="text-sm font-medium text-inkt-600 hover:underline">
             Nog aanpassen
           </button>
