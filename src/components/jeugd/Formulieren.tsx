@@ -878,7 +878,7 @@ export function HerinneringMailen({
           netHerinnerd ? (
             <>
               Nog {netHerinnerd} {netHerinnerd === 1 ? "adres heeft" : "adressen hebben"} iets open, maar {netHerinnerd === 1 ? "kreeg" : "kregen"} de laatste 20 uur al een
-              herinnering. Een volgende kan daarna.
+              mail (de uitnodiging of een herinnering). Een herinnering kan daarna.
             </>
           ) : (
             <>Iedereen van {ploegNaam} die de mail kreeg, heeft alles verstuurd.</>
@@ -886,7 +886,7 @@ export function HerinneringMailen({
         ) : (
           <>
             <strong>{aantal}</strong> {aantal === 1 ? "adres heeft" : "adressen hebben"} de evaluatie van de speler of de vragen voor de ouders nog niet verstuurd.
-            {netHerinnerd > 0 && <> {netHerinnerd} andere kregen de laatste 20 uur al een herinnering.</>}
+            {netHerinnerd > 0 && <> {netHerinnerd} andere kregen de laatste 20 uur al een mail (de uitnodiging of een herinnering).</>}
           </>
         )}
         {laatste && <span className="text-inkt-600"> Laatste herinnering: {laatste}.</span>}

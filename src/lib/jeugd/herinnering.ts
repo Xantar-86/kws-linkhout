@@ -13,8 +13,9 @@ import { testAdres, verstuurReeks, type VerstuurResultaat } from "./clubmail-ver
  *
  * Enkel wie de evaluatiemail al kreeg en nog iets open heeft, krijgt er een,
  * op hetzelfde adres en met enkel de links die nog niet verstuurd zijn. Wie
- * de laatste 20 uur al een herinnering kreeg, wordt overgeslagen (zo vertrekt
- * er bij twee keer drukken niets dubbel).
+ * de laatste 20 uur al een herinnering of de uitnodiging zelf kreeg, wordt
+ * overgeslagen (zo vertrekt er bij twee keer drukken niets dubbel, en krijgt een
+ * nieuw adres niet meteen na de uitnodiging al een herinnering).
  *
  * De rijen in jeugd_mails krijgen "herinnering" bij de links: zo tellen ze
  * mee voor het daglimiet, maar niet als uitnodiging (zie mailsVanRonde).
@@ -27,7 +28,7 @@ export type HerinneringOverzicht = {
   mails: HerinneringPlan[];
   /** Hoeveel adressen de evaluatiemail kregen. */
   uitgenodigd: number;
-  /** Adressen met iets open die de laatste 20 uur al een herinnering kregen. */
+  /** Adressen met iets open die de laatste 20 uur al een herinnering of de uitnodiging kregen. */
   netHerinnerd: number;
   /** Wanneer de laatste herinnering voor deze ploeg vertrok. */
   laatste: string | null;
@@ -62,7 +63,7 @@ export async function herinneringPlan(r: Ronde, ploegId: string, ploegKort: stri
   // In testmodus gelden de testrijen, anders de echte.
   const echtAdres = (a: string) => (test ? (a.startsWith("test:") ? a.slice(5) : null) : a.startsWith("test:") ? null : a);
 
-  const uitnodigingen = new Map<string, { spelerId: string; adres: string; links: Set<string> }>();
+  const uitnodigingen = new Map<string, { spelerId: string; adres: string; links: Set<string>; laatst: string }>();
   const herinnerd = new Map<string, string>();
   let laatste: string | null = null;
   for (const m of (mailData ?? []) as MailRij[]) {
@@ -76,8 +77,9 @@ export async function herinneringPlan(r: Ronde, ploegId: string, ploegKort: stri
       continue;
     }
     if (links.some((l) => l === "antwoord" || l === "verslag" || l === "gesprek")) continue;
-    const u = uitnodigingen.get(sleutel) ?? { spelerId: m.speler_id, adres: a, links: new Set<string>() };
+    const u = uitnodigingen.get(sleutel) ?? { spelerId: m.speler_id, adres: a, links: new Set<string>(), laatst: m.aangemaakt };
     for (const l of links) if (l === "speler" || l === "ouders") u.links.add(l);
+    if (m.aangemaakt > u.laatst) u.laatst = m.aangemaakt;
     uitnodigingen.set(sleutel, u);
   }
 
@@ -104,8 +106,9 @@ export async function herinneringPlan(r: Ronde, ploegId: string, ploegKort: stri
       ouders: u.links.has("ouders") ? open(vanOuder) : undefined,
     };
     if (!links.speler && !links.ouders) continue;
+    // Rust na de laatste herinnering, maar ook na de uitnodiging zelf.
     const net = herinnerd.get(sleutel);
-    if (net && net > grens) {
+    if ((net && net > grens) || u.laatst > grens) {
       netHerinnerd++;
       continue;
     }
