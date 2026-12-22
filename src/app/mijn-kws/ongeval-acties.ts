@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { mijnSpeler, normaal, vereisAccount, type MijnSpeler } from "@/lib/mijn-kws/toegang";
 import {
   MELDINGEN_PER_DAG,
+  alsPdf,
   TIJDENS,
   bestandsnaam,
   dmj,
@@ -96,7 +97,8 @@ export async function opladenKlaar(i: { speler: string; ongeval: string; pad: st
   if ("fout" in r) return { fout: r.fout };
   revalidatePath(`/mijn-kws/speler/${t.m.speler.id}`);
 
-  const ext = r.bestand.pad.split(".").pop() ?? "pdf";
+  // De club krijgt altijd een pdf: een foto wordt omgezet (het origineel blijft in het dossier).
+  const bijlage = await alsPdf(r.inhoud, r.bestand.type);
   const nr = t.o.bestanden.length + 1;
   const mail = await mailNaarClub({
     onderwerp: nr > 1 ? `Extra document bij ongeval: ${naamVan(t.m)} (${dmj(t.o.datum)})` : `Ongevalsaangifte: ${naamVan(t.m)} (${ploegVan(t.m)})`,
@@ -116,7 +118,7 @@ export async function opladenKlaar(i: { speler: string; ongeval: string; pad: st
       ["Telefoon", t.o.telefoon ?? "-"],
       ["Aangifte bij de bond uiterlijk", dmj(uitersteDatum(t.o.datum))],
     ],
-    bijlagen: [{ naam: bestandsnaam(t.m.speler, t.o, nr > 1 ? `Getuigschrift-ingevuld-${nr}` : "Getuigschrift-ingevuld", ext), inhoud: r.inhoud }],
+    bijlagen: [{ naam: bestandsnaam(t.m.speler, t.o, nr > 1 ? `Getuigschrift-ingevuld-${nr}` : "Getuigschrift-ingevuld", bijlage.ext), inhoud: bijlage.inhoud }],
     antwoordAan: t.ik.email,
   });
   return mail.ok ? { ok: "Opgeladen en doorgestuurd naar de club. Bedankt!" } : { ok: `Opgeladen. ${mail.fout ?? ""}`.trim() };

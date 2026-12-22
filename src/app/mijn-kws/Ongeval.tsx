@@ -102,6 +102,31 @@ export function OngevalFormulier({ spelerId, voornaam, vandaag, jij }: { spelerI
 }
 
 /**
+ * Een iPhone-foto (heic) in de browser omzetten naar jpg: de server kan heic
+ * niet lezen en maakt van de foto een pdf voor de club. Safari kan heic wel
+ * openen (en zet de foto meteen rechtop). Lukt het niet, dan gaat het
+ * origineel mee.
+ */
+async function heicNaarJpg(f: File): Promise<File> {
+  const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
+  if (!/^image\/hei[cf]$/.test(f.type) && ext !== "heic" && ext !== "heif") return f;
+  try {
+    const beeld = await createImageBitmap(f);
+    const schaal = Math.min(1, 2400 / Math.max(beeld.width, beeld.height));
+    const doek = document.createElement("canvas");
+    doek.width = Math.round(beeld.width * schaal);
+    doek.height = Math.round(beeld.height * schaal);
+    doek.getContext("2d")!.drawImage(beeld, 0, 0, doek.width, doek.height);
+    beeld.close();
+    const blob = await new Promise<Blob | null>((ok) => doek.toBlob(ok, "image/jpeg", 0.88));
+    if (!blob) return f;
+    return new File([blob], f.name.replace(/\.hei[cf]$/i, "") + ".jpg", { type: "image/jpeg" });
+  } catch {
+    return f;
+  }
+}
+
+/**
  * Het ingevulde getuigschrift opladen: een foto of scan, rechtstreeks naar de
  * private opslag. Meerdere bestanden kan (voor- en achterkant).
  */
@@ -111,7 +136,8 @@ export function Opladen({ spelerId, ongevalId, eerste }: { spelerId: string; ong
   const [bezig, zetBezig] = useState<string | null>(null);
   const [melding, zetMelding] = useState<{ ok?: string; fout?: string } | null>(null);
 
-  async function een(f: File): Promise<{ ok?: string; fout?: string }> {
+  async function een(origineel: File): Promise<{ ok?: string; fout?: string }> {
+    const f = await heicNaarJpg(origineel);
     const type = f.type || PER_EXTENSIE[f.name.split(".").pop()?.toLowerCase() ?? ""] || "";
     if (!type || !Object.values(PER_EXTENSIE).includes(type)) return { fout: `${f.name}: laad een pdf of een foto (jpg, png, heic) op.` };
     if (f.size > MAX) return { fout: `${f.name} is groter dan 10 MB. Neem een kleinere foto of scan.` };

@@ -230,6 +230,46 @@ export async function opladenAfronden(o: Ongeval, pad: string, naam: string): Pr
   return { bestand, inhoud: new Uint8Array(await data.arrayBuffer()) };
 }
 
+/** A4 in pdf-punten, en de witrand rond de foto. */
+const A4 = { breed: 595.28, hoog: 841.89 };
+const RAND = 18;
+
+/**
+ * Voor de mail naar de club: een foto wordt een pdf van één bladzijde (A4,
+ * rechtop of liggend zoals de foto), zodat de club altijd een pdf krijgt om
+ * door te sturen naar de bond. De foto wordt eerst rechtgezet volgens de
+ * gsm (EXIF) en verkleind tot hoogstens 2400 px. Een pdf blijft zoals hij
+ * is. Lukt het omzetten niet (bv. een heic die de server niet kan lezen),
+ * dan gaat het origineel mee, zodat er nooit iets verloren gaat.
+ */
+export async function alsPdf(inhoud: Uint8Array, type: string): Promise<{ inhoud: Uint8Array; ext: string; pdf: boolean }> {
+  const origineel = { inhoud, ext: EXT[type] ?? "bin", pdf: type === "application/pdf" };
+  if (origineel.pdf || !type.startsWith("image/")) return origineel;
+  try {
+    const sharp = (await import("sharp")).default;
+    const { data, info } = await sharp(inhoud, { failOn: "none" })
+      .rotate()
+      .resize({ width: 2400, height: 2400, fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 85, mozjpeg: true })
+      .toBuffer({ resolveWithObject: true });
+    const doc = await PDFDocument.create();
+    const liggend = info.width > info.height;
+    const blad = doc.addPage(liggend ? [A4.hoog, A4.breed] : [A4.breed, A4.hoog]);
+    const beeld = await doc.embedJpg(data);
+    const schaal = Math.min((blad.getWidth() - 2 * RAND) / info.width, (blad.getHeight() - 2 * RAND) / info.height);
+    const b = info.width * schaal;
+    const h = info.height * schaal;
+    blad.drawImage(beeld, { x: (blad.getWidth() - b) / 2, y: (blad.getHeight() - h) / 2, width: b, height: h });
+    doc.setTitle("Medisch getuigschrift");
+    doc.setProducer("Mijn KWS");
+    return { inhoud: await doc.save(), ext: "pdf", pdf: true };
+  } catch (e) {
+    console.error("Foto naar pdf mislukt:", e instanceof Error ? e.message : e);
+    return origineel;
+  }
+}
+
 export async function bestandInhoud(pad: string): Promise<Blob | null> {
   const { data } = await db().storage.from(BUCKET).download(pad);
   return data ?? null;
