@@ -4,6 +4,7 @@ import { CLUB_ADRES, MAILS_PER_DAG, maakVerslagMail } from "./clubmail";
 import { evaluatieVanSpeler, ronde as leesRonde } from "./evaluatie";
 import { speler as leesSpeler } from "./gegevens";
 import { isDemo } from "./demo";
+import { isApart, ouderAdressen } from "./apart";
 import { MELDINGEN, meldOverSpeler } from "@/lib/mijn-kws/push";
 
 /**
@@ -15,9 +16,11 @@ import { MELDINGEN, meldOverSpeler } from "@/lib/mijn-kws/push";
  * Of de ouders hun vragen al invulden, speelt geen rol. Wat als laatste
  * gebeurt, maakt niet uit: elke stap roept deze functie op.
  *
- * De mail gaat naar wie de link van de speler kreeg (de speler zelf of de
- * ouder die voor hem invulde). Vullen de ouders apart in (gescheiden ouders),
- * dan kregen beide ouders die link, en krijgen ze elk een mail.
+ * De mail gaat naar de ouders: wie van hen de link van de speler kreeg (ook
+ * via een herinnering), anders de ouders die een mail over deze speler kregen,
+ * anders de eerste ouder met een adres. Vullen de ouders apart in (gescheiden
+ * ouders), dan krijgen ze elk een mail. Enkel zonder ouderadres gaat hij naar
+ * de speler zelf. Sinds december 2026: veel spelers lazen hun mail niet.
  *
  * Dubbel versturen kan niet: de rij in jeugd_mails krijgt een vaste id per
  * trainersevaluatie, dus een tweede poging botst op de sleutel. Mislukt de
@@ -111,21 +114,26 @@ async function probeer(rondeId: string, spelerId: string, basis: string, alsVrij
   if (!r || !s) return { verstuurd: false, reden: "ronde of speler niet gevonden" };
   const rijen = (mails ?? []) as { id: string; adres: string; links: string[] | null; status: string }[];
 
-  // Naar wie: de adressen die de link van de speler per mail kregen (bij apart
-  // invullende ouders zijn dat er twee). Werd de link anders gedeeld, dan
-  // dezelfde regel als bij de uitnodiging: het eigen adres van de speler,
-  // anders de eerste ouder met een adres.
-  const kregen = [
-    ...new Set(
-      rijen
-        .filter((m) => m.status === "verstuurd" && m.links?.includes("speler") && !m.links.includes("verslag") && !m.links.includes("herinnering") && !m.adres.startsWith("test:"))
-        .map((m) => adres(m.adres))
-        .filter((a): a is string => Boolean(a)),
-    ),
+  // Naar wie: de ouders (zie hierboven). Enkel zonder ouderadres de speler zelf.
+  const echt = rijen.filter((m) => m.status === "verstuurd" && !m.adres.startsWith("test:") && !m.links?.includes("verslag"));
+  const adressen = (f: (m: (typeof rijen)[number]) => boolean) => [
+    ...new Set(echt.filter(f).map((m) => adres(m.adres)).filter((a): a is string => Boolean(a))),
   ];
+  const ouders = ouderAdressen(s).map((o) => o.adres);
+  const kregenLink = adressen((m) => Boolean(m.links?.includes("speler"))).filter((a) => ouders.includes(a));
+  const kregenMail = adressen(() => true).filter((a) => ouders.includes(a));
   const eigenAdres = adres(s.email);
-  const eerste = eigenAdres ?? s.ouders.map((o) => adres(o.email)).find(Boolean) ?? null;
-  const lijst = kregen.length ? kregen : eerste ? [eerste] : [];
+  const lijst = kregenLink.length
+    ? kregenLink
+    : isApart(s)
+      ? ouders
+      : kregenMail.length
+        ? kregenMail.slice(0, 1)
+        : ouders.length
+          ? ouders.slice(0, 1)
+          : eigenAdres
+            ? [eigenAdres]
+            : [];
   if (!lijst.length) return { verstuurd: false, reden: "geen mailadres" };
 
   const ploegKort = (ploeg?.kort as string | undefined) ?? "jeugd";

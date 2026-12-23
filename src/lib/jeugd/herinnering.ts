@@ -4,7 +4,7 @@ import { evaluatiesVanRonde, type Evaluatie, type Ronde } from "./evaluatie";
 import { groepVanPloeg } from "./vragen";
 import { isDemo } from "./demo";
 import { doetZelfMee, jongsteU } from "./zelf";
-import { normaalAdres, ouderAdressen, voornaamVoorAanhef } from "./apart";
+import { isApart, normaalAdres, ouderAdressen, voornaamVoorAanhef } from "./apart";
 import { MAILS_PER_DAG, maakHerinneringMail, type Groep, type HerinneringPlan } from "./clubmail";
 import { testAdres, verstuurReeks, type VerstuurResultaat } from "./clubmail-versturen";
 
@@ -16,6 +16,12 @@ import { testAdres, verstuurReeks, type VerstuurResultaat } from "./clubmail-ver
  * de laatste 20 uur al een herinnering of de uitnodiging zelf kreeg, wordt
  * overgeslagen (zo vertrekt er bij twee keer drukken niets dubbel, en krijgt een
  * nieuw adres niet meteen na de uitnodiging al een herinnering).
+ *
+ * De herinnering voor de vragenlijst van de speler gaat altijd naar de ouders,
+ * ook als de speler de uitnodiging zelf kreeg: veel spelers lezen hun mail
+ * niet. Naar de ouders die al een mail over deze speler kregen, anders naar
+ * de eerste ouder met een adres (apart invullend: elke ouder). Zonder
+ * ouderadres blijft ze bij de speler.
  *
  * De rijen in jeugd_mails krijgen "herinnering" bij de links: zo tellen ze
  * mee voor het daglimiet, maar niet als uitnodiging (zie mailsVanRonde).
@@ -83,6 +89,26 @@ export async function herinneringPlan(r: Ronde, ploegId: string, ploegKort: stri
     uitnodigingen.set(sleutel, u);
   }
 
+  const uitgenodigd = uitnodigingen.size;
+  // De link van de speler naar de ouders in plaats van naar de speler zelf.
+  for (const [sleutel, u] of [...uitnodigingen]) {
+    if (!u.links.has("speler")) continue;
+    const s = spelers.get(u.spelerId);
+    if (!s) continue;
+    const ouders = ouderAdressen(s);
+    if (!ouders.length || ouders.some((o) => o.adres === u.adres)) continue;
+    u.links.delete("speler");
+    if (!u.links.size) uitnodigingen.delete(sleutel);
+    const alGemaild = ouders.filter((o) => uitnodigingen.has(`${u.spelerId}|${o.adres}`));
+    const naar = alGemaild.length ? alGemaild : isApart(s) ? ouders : ouders.slice(0, 1);
+    for (const o of naar) {
+      const k = `${u.spelerId}|${o.adres}`;
+      const doel = uitnodigingen.get(k) ?? { spelerId: u.spelerId, adres: o.adres, links: new Set<string>(), laatst: u.laatst };
+      doel.links.add("speler");
+      uitnodigingen.set(k, doel);
+    }
+  }
+
   const perSpeler = new Map<string, Evaluatie[]>();
   for (const e of evals) perSpeler.set(e.speler_id, [...(perSpeler.get(e.speler_id) ?? []), e]);
   const open = (e: Evaluatie | undefined) => (e && !e.ingediend && e.token ? `${basis}/evaluatie/${e.token}` : undefined);
@@ -126,7 +152,7 @@ export async function herinneringPlan(r: Ronde, ploegId: string, ploegKort: stri
     });
   }
   mails.sort((a, b) => a.voornaam.localeCompare(b.voornaam, "nl") || a.adres.localeCompare(b.adres));
-  return { mails, uitgenodigd: uitnodigingen.size, netHerinnerd, laatste };
+  return { mails, uitgenodigd, netHerinnerd, laatste };
 }
 
 /** De herinneringen zoals ze zouden vertrekken, voor het voorbeeld. */
